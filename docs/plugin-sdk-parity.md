@@ -1,5 +1,6 @@
 # Plugin SDK parity inventory
 
+The current authoring model is [Context plugins](plugin-sdk-framework/authoring.md).
 Use this report when changing the existing SDK or planning a Context service.
 A decision for every API is the goal. A duplicate of every method on `/next`
 is not. This is repository tooling, not a change to the default plugin starter.
@@ -193,7 +194,7 @@ for `bb.sdk.subscribe`.
 
 Use `--json` to inspect actual references:
 
-- Keep Awake reads `ctx.hosts.list` and listens through `ctx.hosts.onChange`.
+- Keep Awake reads `ctx.hosts.list` and listens through `ctx.on("host/changed", ...)`.
   All three entries now run without `legacy`.
 - Git reads `appCtx.environments.byId().observe`. The scanner distinguishes
   instantiated receiver types for the shared `AppResource<T>` declaration;
@@ -313,3 +314,62 @@ Across the SDK, 244 of 391 runtime paths are available, 4 partial, 1 planned
 and partial paths include 200 shared implementations and 48 adapters.
 Excluding temporary build directories, 15 of 54 server, 10 of 49 app and
 1 of 15 host entries use Context.
+
+## Realtime subscriptions and reactive services
+
+At SDK 0.6.312 the seven events of `bb.sdk.subscribe` map to typed
+`ctx.on` overloads. Product changes require the respective injection;
+connection changes are a lifecycle event. Resource
+listeners preserve ID filters. The host listener also delivers reconnects.
+Concurrency Limit and Storage Retention use that combined listener, not a
+second connection subscription. No first-party plugin currently needs the
+standalone connection listener.
+
+- **Live state:** the state source’s `watch` runs for the
+  first observer of a validated input or an individual key. Release the
+  producer on abort or return cleanup. Git and GitHub PR Status keep
+  existing wire names and key tags. `publication.refresh(method, input)`
+  refreshes matching inputs or intersecting keys; omit the input for
+  method-wide refresh.
+- **Transient events:** `ctx.emit` and the app’s `ctx.on`
+  carry delivery and dismissal in Push Notifications. The existing
+  broadcast is neither private nor replayable. Automations and Account
+  Pool change messages request rereads; those are state refreshes, not
+  additional event pilots.
+
+All four previously partial RPC paths remain partial. Service publication
+covers schemas, cancellation, caller, user, descriptions and discoverability,
+not every legacy cache-tag option. Invalidation does not accept arbitrary
+tags. Typed connect and discover do not expose a raw method/output parser
+pair or an unfiltered schema catalog. Automations prefers its injected
+decision service; its RPC fallback discovers the declared method and selects
+only Provider Retry, even if another plugin publishes the same name.
+Whole-plugin cache flush has no first-party consumer and is intentionally
+omitted on Next. No stable API is removed.
+
+Of 391 runtime paths, 247 are available without legacy, four partial, 136
+unmapped and four not applicable. The 251 mapped paths comprise 201 shared
+implementations and 50 adapters. Typed watch and publish adapt existing
+registrars rather than inverting them. Context adoption is 18/54 server,
+11/49 app and 1/15 host entries, including entries that still inject legacy.
+
+## Unified plugin entries (SDK 0.6.313)
+
+All 30 entries already on Next now use `definePlugin` (22 packages).
+Twelve server and five app entries still explicitly request legacy; none
+of the worker entries on Next do. The rewrite changes the programming
+model, not the availability or implementation counts above.
+
+Compared with [0.6.312](plugin-sdk-framework/result.md), the count of
+exported preview values falls from 55 to 53. The total preview rows
+increase from 732 to 774. That count also includes types and members,
+including local dispatch on each Context. Neither count measures how
+many stable APIs have been replaced.
+
+Scoped dispatch and shared plugin binding use the same implementation
+on server and app. The worker uses the same private hook dispatcher.
+Server service subscriptions depend on the active provider and consumer
+generations. App subscriptions use the existing owner-scoped realtime
+adapter. Only declared event payloads cross that boundary, not private
+hooks, callbacks or return values. See the [shared reader](../tests/cordis-trial/native-retry.ts)
+and [host tests](../apps/server/test/services/plugins/plugin-sdk.test.ts).

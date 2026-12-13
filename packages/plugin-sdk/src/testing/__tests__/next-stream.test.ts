@@ -7,9 +7,7 @@ import {
   definePlugin,
   testFactory,
   remote,
-  stream,
-  defineAppPlugin,
-  defineClientService,
+  state,
   type Observable,
   type StreamSnapshot,
 } from "../../next.js";
@@ -25,7 +23,7 @@ import { createFakePluginHost } from "../index.js";
 import { loadPluginApp } from "../app.js";
 
 const tasks = defineService("tasks:data", {
-  count: stream({
+  count: state({
     input: v.object({ list: v.pipe(v.string(), v.minLength(1)) }),
     output: v.number(),
   }),
@@ -55,18 +53,17 @@ function fixture(call: RpcQueryHost["call"]) {
       (read, signal, publish) => watchRpcStream(host, read, signal, publish),
     );
     let count!: Observable<StreamSnapshot<number>>;
-    const app = defineAppPlugin({
-      remotes: { tasks },
+    const app = definePlugin({
+      runtime: "app",
+      inject: { tasks },
       apply(ctx) {
         const input = { list };
-        const value = ctx.observe(ctx.remote.tasks.count, input);
+        const value = ctx.tasks.count(input);
         expectTypeOf(value).toEqualTypeOf<Observable<StreamSnapshot<number>>>();
-        expectTypeOf(ctx.remote.tasks.clear).not.toMatchTypeOf<
-          typeof ctx.remote.tasks.count
+        expectTypeOf(ctx.tasks.clear).not.toMatchTypeOf<
+          typeof ctx.tasks.count
         >();
-        expect(() =>
-          Reflect.apply(ctx.observe, ctx, [ctx.remote.tasks.clear]),
-        ).toThrow(/stream/);
+        expect(ctx).not.toHaveProperty("observe");
         count = value;
         input.list = "changed";
       },
@@ -232,19 +229,14 @@ it("invalidates only published streams for the lifetime of their server owner", 
   await testFactory(
     definePlugin({
       apply(ctx) {
-        refresh = () => ctx.invalidate(tasks, "count");
-        expect(refresh).toThrow(/owned stream/);
-        ctx.provide(tasks, {
-          async count() {
-            return 1;
-          },
-          async clear() {
-            return true;
-          },
+        const owned = ctx.provide(tasks, {
+          count: { read: async () => 1 },
+          clear: async () => true,
         });
-        expect(() =>
-          Reflect.apply(ctx.invalidate, ctx, [tasks, "clear"]),
-        ).toThrow(/owned stream/);
+        refresh = () => owned.refresh("count");
+        expect(() => Reflect.apply(owned.refresh, owned, ["clear"])).toThrow(
+          /owned stream/,
+        );
         refresh();
       },
     }),
@@ -257,8 +249,9 @@ it("invalidates only published streams for the lifetime of their server owner", 
 });
 
 it("rejects foreign and duplicate client service publication", async () => {
-  const model = defineClientService<{ name: string }>("owner:model");
-  const entry = defineAppPlugin({
+  const model = defineService<{ name: string }>("owner:model");
+  const entry = definePlugin({
+    runtime: "app",
     apply(ctx) {
       ctx.provide(model, { name: "one" });
       ctx.provide(model, { name: "two" });
@@ -270,4 +263,200 @@ it("rejects foreign and duplicate client service publication", async () => {
   await expect(loadPluginApp(entry, { pluginId: "owner" })).rejects.toThrow(
     /Duplicate/,
   );
+});
+
+it("invalidates only the chosen input across independent clients while retaining method refresh", async () => {
+  const calls = vi.fn().mockResolvedValue(42);
+  const fx = fixture(calls);
+  const a = fx.mount("alpha"),
+    b = fx.mount("beta");
+  a.count.subscribe(() => {});
+  b.count.subscribe(() => {});
+  await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+  const host = createFakePluginHost({ pluginId: "tasks" });
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        ctx
+          .provide(tasks, {
+            count: { read: async () => 1 },
+            clear: async () => true,
+          })
+          .refresh("count", { list: "beta" });
+      },
+    }),
+  )(host.bb);
+  const tag = host.harness.experimental_rpcInvalidations[0]?.[0];
+  if (!tag) throw Error("Missing read tag");
+  expect(tag).not.toContain("beta");
+  await fx.invalidate(tag);
+  expect(calls).toHaveBeenCalledTimes(3);
+  expect(calls.mock.calls[2]?.[2]).toEqual({ list: "beta" });
+  await fx.invalidate();
+  expect(calls).toHaveBeenCalledTimes(5);
+  a.controller.abort();
+  b.controller.abort();
+  await host.harness.dispose();
+});
+it("shares canonical read identity, watches distinct keys and unwinds a partially installed key list", async () => {
+  const { readTags } = await import("../../internal/read-tags.js");
+  expect(readTags("x", {}, { one: true, two: 2 })).toEqual(
+    readTags("x", {}, { two: 2, one: true }),
+  );
+  expect(() => readTags("x", { keyed: true }, { keys: [] })).toThrow();
+  const stop = vi.fn(),
+    release = vi.fn(),
+    watch = vi
+      .fn(() => stop)
+      .mockImplementationOnce(() => stop)
+      .mockImplementationOnce(() => {
+        throw new Error("bad watch");
+      });
+  const q = new QueryClient();
+  const control = new AbortController();
+  await expect(
+    watchRpcStream(
+      {
+        pluginId: "test",
+        queryClient: q,
+        watch,
+        subscribe: () => release,
+        call: vi.fn(),
+      },
+      {
+        pluginId: "test",
+        method: "batch",
+        input: { keys: ["one", "one", "two"] },
+        keyed: true,
+        schema: {
+          input: v.object({ keys: v.array(v.string()) }),
+          output: v.unknown(),
+        },
+      },
+      control.signal,
+      vi.fn(),
+    ),
+  ).rejects.toThrow("bad watch");
+  expect(watch.mock.calls).toEqual([
+    ["test", "batch", { key: "one" }],
+    ["test", "batch", { key: "two" }],
+  ]);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledOnce();
+  q.clear();
+});
+
+it("shares per-key demand and refreshes overlapping batches across stable and Next viewers", async () => {
+  const metrics = defineService("tasks:stats", {
+    rows: state({
+      method: "totals",
+      keyed: true,
+      tagsForKey: (key) => ["total:" + key],
+      input: v.object({ keys: v.array(v.string()) }),
+      output: v.record(v.string(), v.number()),
+    }),
+  });
+  const { bb, harness } = createFakePluginHost({ pluginId: "tasks" });
+  const started: string[] = [],
+    stopped: string[] = [],
+    calls: string[][] = [];
+  let refresh!: (key: string) => void;
+  await testFactory(
+    definePlugin({
+      apply(ctx) {
+        const publication = ctx.provide(metrics, {
+          rows: {
+            async read({ keys }) {
+              calls.push(keys);
+              return Object.fromEntries(keys.map((key) => [key, calls.length]));
+            },
+            watch({ key }) {
+              started.push(key);
+              return () => {
+                stopped.push(key);
+              };
+            },
+          },
+        });
+        refresh = (key) => publication.refresh("rows", { keys: [key] });
+      },
+    }),
+  )(bb);
+  const old = harness.experimental_watchRpc("totals", { key: "b" });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  const host: RpcQueryHost = {
+    pluginId: "tasks",
+    queryClient,
+    call: (_id, method, input, signal) =>
+      harness.callRpc(method, input, { signal }),
+    subscribe: () => () => {},
+    watch: (_id, method, read) => harness.experimental_watchRpc(method, read),
+  };
+  const owner = new AbortController();
+  const generation = createClientRegistry().stage(
+    "reader",
+    owner.signal,
+    (read, signal, publish) => watchRpcStream(host, read, signal, publish),
+  );
+  const batches = [["a", "b"], ["b", "c"], ["d"]];
+  const stores: Observable<StreamSnapshot<Record<string, number>>>[] = [];
+  collectPluginAppRegistrations(
+    definePlugin({
+      runtime: "app",
+      inject: { metrics },
+      apply(ctx) {
+        for (const keys of batches) stores.push(ctx.metrics.rows({ keys }));
+      },
+    }),
+    undefined,
+    undefined,
+    { signal: owner.signal, call: host.call },
+    generation.binding,
+  );
+  generation.commit();
+  const unsubscribe = stores.map((store) => store.subscribe(() => {}));
+  try {
+    await vi.waitFor(() =>
+      expect(stores.map((s) => s.getSnapshot().status)).toEqual([
+        "ready",
+        "ready",
+        "ready",
+      ]),
+    );
+    expect([...started].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(calls).toHaveLength(3);
+    refresh("b");
+    expect(harness.experimental_rpcInvalidations).toEqual([["total:b"]]);
+    await invalidateTags(
+      queryClient,
+      pluginTagScope("tasks"),
+      harness.experimental_rpcInvalidations[0]!,
+    );
+    expect(
+      calls
+        .slice(3)
+        .map((keys) => keys.join(""))
+        .sort(),
+    ).toEqual(["ab", "bc"]);
+    bb.rpc.experimental_invalidate(["total:a"]);
+    await invalidateTags(
+      queryClient,
+      pluginTagScope("tasks"),
+      harness.experimental_rpcInvalidations[1]!,
+    );
+    expect(calls.slice(5)).toEqual([["a", "b"]]);
+    unsubscribe[0]!();
+    expect(stopped).toEqual(["a"]);
+    owner.abort();
+    expect([...stopped].sort()).toEqual(["a", "c", "d"]);
+    old();
+    expect([...stopped].sort()).toEqual(["a", "b", "c", "d"]);
+  } finally {
+    old();
+    owner.abort();
+    queryClient.clear();
+    await harness.dispose();
+  }
 });

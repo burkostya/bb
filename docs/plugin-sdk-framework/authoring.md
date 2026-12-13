@@ -1,0 +1,197 @@
+# Context plugins (SDK 0.6.313)
+
+One entry builder, one injection vocabulary and one listener surface.
+The [native loader comparison](native-loader.md) explains the engine choice.
+This is an opt-in preview; the stable SDK and default generator are unchanged.
+
+## The three intents
+
+| Intent                    | App code                             | Semantics                                   |
+| ------------------------- | ------------------------------------ | ------------------------------------------- |
+| Do something or read once | `await ctx.tally.add({ amount: 1 })` | Ordinary call. No automatic retry or cache. |
+| See what is true now      | `useObserve(ctx.tally.count())`      | Current snapshot, then updates.             |
+| React to an occurrence    | `ctx.on("tally/milestone", handler)` | Future events only.                         |
+
+An event is not state. A reconnect rereads state; it never replays a toast.
+Use cursor-based history if missing an occurrence would be a correctness bug.
+
+## Core
+
+Use `definePlugin` with server (default), `runtime: "app"` or
+`runtime: "host"`. Keep their distinct lifetimes: asynchronous server
+activation, synchronous app registration with mounted effects, and
+a daemon worker with shorter calls. A [shared reader](../../tests/cordis-trial/native-retry.ts)
+uses `runtime: "shared"`. Both parents declare its services and call
+`ctx.use(reader, report)`, which returns a disposer. The child receives
+only its declared projected commands, subscriptions and signal. It
+cannot depend on private methods or the different meanings of state.
+
+- Local list: `inject: ["threads", "logger"]`. Use a map for aliases. No ambient capabilities.
+  Missing required services suspend server activation. Use `ctx.get(token)`
+  for optional local plugin services at the point of use.
+- An app uses `inject: { tally }`. An explicit server RPC binding uses
+  `remotes: { tally }`. Both receive `ctx.tally`. Never implicitly dispatch remotely if a
+  local provider disappears. A server can also discover a provider by a
+  declared method, or address a worker explicitly.
+- `ctx.provide(token, implementation)` publishes on successful activation.
+  Server methods stay guarded and asynchronous across plugin boundaries;
+  app-local models can be plain objects.
+- `ctx.on(name, listener, options?)` owns a local subscription. Use slash names
+  for lifecycle, resource and service events. Resource events require their
+  injected capability and can pass an ID filter and shorter signal.
+- `ctx.emit("tally/milestone", payload)` sends an explicitly declared event.
+  Only the owner may send. Share the declaration with its own app entry.
+  The existing broadcast is not private. Never put secrets in it.
+- `ctx.effect(setup)` and `ctx.signal` cover work outside the framework.
+  Do not manually wrap a registration already owned by the generation.
+
+```ts
+export default definePlugin({
+  inject: ["threads", "logger"],
+  apply(ctx) {
+    ctx.on("thread/changed", ({ id }) => {
+      if (id) ctx.logger.info(id);
+    });
+  },
+});
+```
+
+No magic lookups. A handle binds an identity. Reading a related project
+requires injecting projects and explicitly resolving the project's ID.
+
+## A complete contract, server and app
+
+One declaration, no decorators and no compiler plugin. Only the remote
+members and declared events cross the wire. Use Standard Schema v1 at
+the boundary. Local models do not need a wire schema.
+
+```ts
+import { defineService, remote, state } from "@get-bb/plugin-sdk/next";
+import * as v from "valibot";
+
+export const tally = defineService(
+  "tally:main",
+  {
+    count: state({ input: v.null(), output: v.number() }),
+    add: remote({
+      input: v.object({ amount: v.number() }),
+      output: v.number(),
+    }),
+  },
+  { events: { milestone: v.number() } },
+);
+```
+
+```ts
+import { definePlugin, observable } from "@get-bb/plugin-sdk/next";
+import { tally } from "./contract.js";
+
+export default definePlugin({
+  provides: { tally },
+  apply(ctx) {
+    const count = observable(0);
+    ctx.provide("tally", {
+      count,
+      async add({ amount }) {
+        const before = count.getSnapshot();
+        const next = before + amount;
+        count.set(next);
+        if (before < 10 && next >= 10) await ctx.emit("tally/milestone", next);
+        return next;
+      },
+    });
+  },
+});
+```
+
+```tsx
+import { useEffect, useState } from "react";
+import { definePlugin, slots } from "@get-bb/plugin-sdk/next";
+import { settingsSection } from "@get-bb/plugin-sdk/next/app";
+import { createContextHook, useObserve } from "@get-bb/plugin-sdk/next/react";
+import { tally } from "./contract.js";
+
+const app = definePlugin({
+  runtime: "app",
+  inject: { slots, tally },
+  apply(ctx) {
+    ctx.slots.register(settingsSection, { id: "tally", component: Tally });
+  },
+});
+const useApp = createContextHook<typeof app>();
+
+function Tally() {
+  const ctx = useApp();
+  const { tally } = ctx;
+  const count = useObserve(tally.count());
+  const [notice, setNotice] = useState("");
+  useEffect(
+    () => ctx.on("tally/milestone", (n) => setNotice("Reached " + n)),
+    [ctx],
+  );
+  if (count.status === "loading") return <p>Loading…</p>;
+  if (count.status === "error") return <p>{count.error.message}</p>;
+  return (
+    <section>
+      <output>{count.data}</output>
+      <button
+        onClick={() => {
+          void tally.add({ amount: 1 }).catch(() => setNotice("Add failed"));
+        }}
+      >
+        Add one
+      </button>
+      <p role="status">{notice}</p>
+    </section>
+  );
+}
+export default app;
+```
+
+The counter is in memory on purpose. A CLI command can call the same write
+implementation. No invalidation or synthetic change event in the common path.
+
+## External state and adapters
+
+A repository is not a counter. A file system can change outside bb. A
+service can instead implement a state member with `read` and optional
+`watch` functions. The runtime owns first/last demand and the watch signal.
+When an external writer cannot return a new value, the **publication** can
+request a refresh of one input or the whole member. This is an escape
+hatch for external state, not a general cache API on Context.
+
+```ts
+const published = ctx.provide(git, {
+  status: {
+    read: ({ keys }) => readStatuses(keys),
+    watch: ({ key, signal }) => watchRepository(key, signal),
+  },
+});
+published.refresh("status", { keys: [changedId] });
+```
+
+A live app read is a lazy store with `getSnapshot` and `subscribe`.
+It must not fetch on render. Equivalent active inputs share work; an
+unused render must not leak a permanent registry entry. Keep data and
+errors scoped to the owner. Preserve the old wire method and tag aliases
+for mixed clients. Only reload intersecting keys. A one-off server call
+remains an ordinary call, not an app store.
+
+## Migrating an earlier preview entry
+
+- Keep `definePlugin` for server entries. Replace `defineAppPlugin` and
+  `defineHostPlugin` with `definePlugin` and set `runtime` to `"app"` or `"host"`. Keep the entry's
+  activation, mount and worker-call lifetimes separate.
+- Use a list for default names. `inject: [tally]` binds `ctx.main` because
+  the key is `tally:main`; the explicit alias in the example binds
+  `ctx.tally` instead. Use the same alias for event names.
+- Move app `remotes` into `inject`. Use the injected property directly
+  instead of `ctx.remote.alias`. The server's explicit RPC declarations
+  also bind directly; `ctx.remote` remains for connect, discover and host.
+- Use `ctx.on("scope/event", handler)` rather than dotted lifecycle names
+  or a client's `$on`. Declare `provides` for named publication and keep
+  existing wire names and storage keys. Private `local/…` dispatch is
+  scoped to one generation and does not broadcast.
+- Set the plugin's `engines.bbPluginSdk` floor to `>=0.6.313` when
+  rebuilding. Existing bundles use their original adapter. Stable entry
+  points and the default generator are unchanged.

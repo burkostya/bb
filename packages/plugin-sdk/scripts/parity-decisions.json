@@ -76,7 +76,7 @@
     "availability": "partial",
     "implementation": "adapter",
     "tests": ["src/testing/__tests__/remote.test.ts"],
-    "note": "Typed methods only; not a generic RPC transport.",
+    "note": "Typed contract and exact-method discovery return callable clients. No unfiltered schema catalog or arbitrary method and output parser pair.",
     "entries": [
       ["method bb.sdk.plugins.callRpc", "ctx.remote.connect"],
       ["method bb.sdk.plugins.experimental_discoverRpc", "ctx.remote.discover"]
@@ -91,7 +91,7 @@
       "src/testing/__tests__/service.test.ts",
       "src/testing/__tests__/next-stream.test.ts"
     ],
-    "note": "Service methods and owned snapshot streams, not all RPC registration or invalidation options.",
+    "note": "Preserves wire names, descriptions, discoverability, schema transforms, remote user, caller and cancellation. Legacy cache-tag declarations beyond keyed aliases stay on the RPC contract.",
     "entries": [["method bb.rpc.register", "ctx.provide"]]
   },
   {
@@ -103,8 +103,10 @@
       "src/testing/__tests__/service.test.ts",
       "src/testing/__tests__/next-stream.test.ts"
     ],
-    "note": "Service methods and owned snapshot streams, not all RPC registration or invalidation options.",
-    "entries": [["method bb.rpc.experimental_invalidate", "ctx.invalidate"]]
+    "note": "Owned stream method, canonical input or intersecting keys; arbitrary cross-method tags and legacy untagged reads are outside this API.",
+    "entries": [
+      ["method bb.rpc.experimental_invalidate", "./next#Published.refresh"]
+    ]
   },
   {
     "area": "Host generation",
@@ -120,8 +122,8 @@
       ["property host.experimental_paths.tempDir", "worker.paths.tempDir"],
       ["property host.lifecycle.signal", "worker.signal"],
       ["property host.signal", "call.signal"],
-      ["value .#experimental_defineHostEntry", "./next#defineHostPlugin"],
-      ["value ./host#experimental_defineHostEntry", "./next#defineHostPlugin"]
+      ["value .#experimental_defineHostEntry", "./next#definePlugin"],
+      ["value ./host#experimental_defineHostEntry", "./next#definePlugin"]
     ]
   },
   {
@@ -135,7 +137,7 @@
     ],
     "entries": [
       ["method app.contentScripts.register", "appCtx.effect"],
-      ["value ./app#definePluginApp", "./next#defineAppPlugin"]
+      ["value ./app#definePluginApp", "./next#definePlugin"]
     ]
   },
   {
@@ -656,19 +658,29 @@
     "entries": ["property bb.pluginId"]
   },
   {
-    "area": "bb.realtime",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": ["method bb.realtime.publish"]
+    "area": "Plugin signal publication",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-events.test.ts"],
+    "note": "Typed plugin-owned transient events; the declared app service’s $on receives validated output. No state, private delivery or replay.",
+    "entries": [["method bb.realtime.publish", "ctx.emit"]]
   },
   {
-    "area": "bb.rpc",
-    "disposition": "review",
-    "availability": "unmapped",
-    "entries": [
-      "method bb.rpc.experimental_invalidateAll",
-      "method bb.rpc.experimental_whileWatched"
-    ]
+    "area": "Observed producers",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/next-producers.test.ts"],
+    "note": "First and last demand for declared streams, validated input or individual key. Reuses the installed RPC watch registrar.",
+    "entries": [["method bb.rpc.experimental_whileWatched", "ctx.provide"]]
+  },
+  {
+    "area": "Whole-plugin cache flush",
+    "disposition": "omit",
+    "availability": "not-applicable",
+    "note": "No first-party consumer. Refresh an owned method, input or intersecting keys. Untagged and unrelated reads are not implicitly invalidated.",
+    "entries": ["method bb.rpc.experimental_invalidateAll"]
   },
   {
     "area": "bb.sdk.environments",
@@ -1003,10 +1015,13 @@
     "entries": ["method bb.sdk.status.get"]
   },
   {
-    "area": "bb.sdk.subscribe",
-    "disposition": "expose",
-    "availability": "planned",
-    "entries": ["method bb.sdk.subscribe"]
+    "area": "Resource and connection listeners",
+    "disposition": "redesign",
+    "availability": "available",
+    "implementation": "shared",
+    "tests": ["src/testing/__tests__/next-changes.test.ts"],
+    "note": "Connection events plus threads, projects, environments, hosts and system changes, including system configuration. Each listener leases the existing SDK subscription until stopped or aborted.",
+    "entries": [["method bb.sdk.subscribe", "ctx.on"]]
   },
   {
     "area": "bb.sdk.theme",

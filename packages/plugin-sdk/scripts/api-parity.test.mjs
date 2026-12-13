@@ -26,6 +26,11 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     false,
   );
   for (const path of [
+    "ctx.on",
+    "ctx.emit",
+    "./next#Published.refresh",
+    "./next#state",
+    "./next#observable",
     "ctx.workspace.thread().open",
     "ctx.workspace.thread().pane",
     "ctx.workspace.thread().tabs.get",
@@ -42,6 +47,56 @@ it("requires a migration decision for every public SDK key and verifies mapped t
     expect(declared.has(path), path).toBe(true);
   expect(declared.has("appCtx.workspace.thread().tabs.update")).toBe(false);
 
+  for (const path of [
+    "appCtx.observe",
+    "./next#stream",
+    "./next#defineClientService",
+    "./next/realtime#defineChannel",
+    "ctx.realtime.onConnection",
+    "ctx.realtime.publish",
+    "appCtx.realtime.on",
+    "ctx.threads.onChange",
+    "ctx.projects.onChange",
+    "ctx.environments.onChange",
+    "ctx.hosts.onChange",
+    "ctx.system.onChange",
+    "ctx.system.onConfigChange",
+    "ctx.whileObserved",
+    "ctx.invalidate",
+  ])
+    expect(declared.has(path), path).toBe(false);
+  for (const [name, target, availability, implementation] of [
+    ["sdk.subscribe", "on", "available", "shared"],
+    ["realtime.publish", "emit", "available", "adapter"],
+    ["rpc.experimental_whileWatched", "provide", "available", "adapter"],
+    ["rpc.register", "provide", "partial", "shared"],
+    [
+      "rpc.experimental_invalidate",
+      "./next#Published.refresh",
+      "partial",
+      "adapter",
+    ],
+    ["sdk.plugins.callRpc", "remote.connect", "partial", "adapter"],
+    [
+      "sdk.plugins.experimental_discoverRpc",
+      "remote.discover",
+      "partial",
+      "adapter",
+    ],
+  ])
+    expect(
+      rows.find((row) => row.key === "method bb." + name),
+      name,
+    ).toMatchObject({
+      target: target.startsWith(".") ? target : "ctx." + target,
+      availability,
+      implementation,
+      targetDeclared: true,
+    });
+  expect(
+    rows.find((row) => row.key === "method bb.rpc.experimental_invalidateAll"),
+  ).toMatchObject({ availability: "not-applicable", disposition: "omit" });
+  expect(declared.has("appCtx.realtime.publish")).toBe(false);
   const systemMethods = rows.filter(
     (row) => row.kind === "method" && row.name.startsWith("bb.sdk.system."),
   );
@@ -236,12 +291,12 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
     write(
       "packages/sdk/next.d.ts",
       `
-    export function definePlugin(options:{inject?:Record<string,"@bb/jobs"|"@bb/legacy"|"@bb/threads">}):void;
+    export type ServerInjection="@bb/jobs"|"@bb/legacy"|"@bb/threads";
     import type {Jobs} from "@get-bb/plugin-sdk";
     export type Context<I> = { signal:AbortSignal } & {[K in keyof I]: I[K] extends "@bb/jobs" ? Jobs : I[K] extends "@bb/threads" ? {byId(id:string):{events:{follow():void}};get():{ignore():void}} : {hidden():void}};
-    export function defineAppPlugin(options:{inject?:Record<string,"@bb/threads"|"@bb/legacy"|"@bb/hosts"|"@bb/projects">}):void;
+    export type AppInjection="@bb/threads"|"@bb/legacy"|"@bb/hosts"|"@bb/projects";
     interface Resource<T> { observe():T }
-    export type AppContext<R,I> = {[K in keyof I]: I[K] extends "@bb/threads" ? {byId(id:string):{observe():void}} : I[K] extends "@bb/hosts"|"@bb/projects" ? {byId(id:string):Resource<I[K]>} : {hidden():void}};
+    export type AppContext<I> = {[K in keyof I]: I[K] extends "@bb/threads" ? {byId(id:string):{observe():void}} : I[K] extends "@bb/hosts"|"@bb/projects" ? {byId(id:string):Resource<I[K]>} : {hidden():void}};
     export type HostContext<I> = {};
     export type HostCall = {};
     export const slots: "@bb/slots", paths: "@bb/paths";
@@ -274,7 +329,7 @@ it("detects new nested methods, exported handles and subpaths, and attributes ty
       export function run(ctx:Context<{alias:"@bb/jobs",work:"@bb/threads"}>){
         ctx.alias.start();const jobs=ctx.alias;jobs.start();ctx.work.byId("t").events.follow()
       }
-      export function read(ctx:AppContext<{}, {work:"@bb/threads", machines:"@bb/hosts"}>){
+      export function read(ctx:AppContext<{work:"@bb/threads", machines:"@bb/hosts"}>){
         ctx.work.byId("t").observe()
         const machine=ctx.machines.byId("h"); machine.observe()
       }`,

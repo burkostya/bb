@@ -21,8 +21,28 @@ import {
 const sdk = "@get-bb/plugin-sdk";
 const sdkDeclaration = z.object({ [sdk]: z.string().optional() });
 
-export function minimumNextSdk(imports: readonly PluginSdkInstallImport[]) {
+export function minimumNextSdk(
+  imports: readonly PluginSdkInstallImport[],
+  sdkPin?: string,
+) {
   const next = imports.flatMap((item) => item.nextHelpers ?? []);
+  const serverOnlyPin =
+    sdkPin &&
+    /^\d+\.\d+\.\d+$/.test(sdkPin) &&
+    !pluginSdkFloorAtLeast(sdkPin, "0.6.313");
+  if (!serverOnlyPin && next.includes("definePlugin")) return "0.6.313";
+  if (
+    next.some((name) => ["defineService", "state", "observable"].includes(name))
+  )
+    return "0.6.311";
+  if (
+    next.includes("defineChannel") ||
+    imports.some(
+      (i) => i.entry === "app" && i.nextHelpers?.includes("realtime"),
+    )
+  )
+    return "0.6.309";
+  if (next.includes("realtime")) return "0.6.306";
   if (next.includes("machineEnvironment")) return "0.6.304";
   if (next.includes("aiServices")) return "0.6.304";
   if (next.includes("platform")) return "0.6.303";
@@ -132,7 +152,6 @@ export async function inspectNextContract(
   target: "local" | "distribution",
 ) {
   const imports = await findPluginSdkInstallImports(rootDir, manifest.bb);
-  const minimum = minimumNextSdk(imports);
   const problems: string[] = [];
   const pin = sdkDeclaration.safeParse(manifest.dependencies).data?.[sdk];
   const devPin = sdkDeclaration.safeParse(manifest.devDependencies).data?.[sdk];
@@ -141,7 +160,7 @@ export async function inspectNextContract(
     target === "local" &&
     (specifier === "workspace:*" || specifier?.startsWith("file:"));
   let linkedVersion: string | undefined;
-  if (minimum && localLink) {
+  if (localLink && minimumNextSdk(imports)) {
     const installed = await installedPluginSdkDirectory(rootDir);
     if (installed) {
       const pkg = await readPluginPackageJsonFile(
@@ -151,6 +170,10 @@ export async function inspectNextContract(
         .data?.version;
     }
   }
+  const minimum = minimumNextSdk(
+    imports,
+    localLink ? linkedVersion : specifier,
+  );
   if (minimum) {
     const range = manifest.engines?.bbPluginSdk;
     if (!range || !pluginSdkFloorAtLeast(range, minimum))
