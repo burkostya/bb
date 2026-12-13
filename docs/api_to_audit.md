@@ -440,6 +440,14 @@ Docs: `frontend-core-slots.md`, Plugin Guide → Full-page panels. Before
 stabilization, review query encoding, history and split focus restoration, and
 whether header/sidebar/tab consumers need the same pane-scoped value.
 
+## Selection question draft (bundled side chat only)
+
+`ExperimentalMessageActionSelectionInput.selection.internal_DO_NOT_USE_selectionQuestion`
+is passed by `ThreadTimelineRows` only to the evaluated
+`side-chat/reply-in-side-chat` selection action. The bundled side chat opens at
+the highlighted source and adds the question to the new side composer's draft
+without sending it. This field is not a public plugin API.
+
 ## Host paths (`@get-bb/plugin-sdk`)
 
 `experimental_normalizeHostPath(path)`,

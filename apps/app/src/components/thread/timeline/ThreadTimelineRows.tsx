@@ -174,6 +174,8 @@ export interface ThreadTimelineRowsProps {
   initialExpanded?: ReadonlySet<string>;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
+  onSendSelectionQuestion?: (quote: string, question: string) => Promise<void>;
+  onDraftSelectionQuestion?: (quote: string, question: string) => void;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onTitleAction?: TimelineTitleActionResolver;
   projectId?: string;
@@ -2424,10 +2426,16 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [instanceMessageActions, surfaceMessageActionSlots],
   );
   const messageMetadataSlots = usePluginSlotKind("messageMetadata");
-  const hasSelectionActions = messageActionSlots.some(
-    (slot) =>
-      slot.experimental_selectionItem !== undefined || slot.run !== undefined,
-  );
+  const canAskSelectionQuestion =
+    props.onSendSelectionQuestion !== undefined &&
+    props.onDraftSelectionQuestion !== undefined;
+  const hasSelectionActions =
+    canAskSelectionQuestion ||
+    messageActionSlots.some(
+      (slot) =>
+        slot.experimental_selectionItem !== undefined || slot.run !== undefined,
+    );
+  const keepQuestionSelection = useRef(false);
   const [messageActionData, setMessageActionData] = useState<MessageActionData>(
     NO_MESSAGE_ACTION_DATA,
   );
@@ -2470,8 +2478,19 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     () =>
       hasSelectionActions
         ? (rowId, selection, target) => {
+            if (keepQuestionSelection.current && selection === null) return;
             setActiveSelection((current) => {
               if (selection !== null) {
+                if (
+                  current !== null &&
+                  current.rowId === rowId &&
+                  current.selection.text === selection.text &&
+                  current.selection.rect.x === selection.rect.x &&
+                  current.selection.rect.y === selection.rect.y &&
+                  (!selection.mouseSelection ||
+                    current.selection.mouseSelection === true)
+                )
+                  return current;
                 return {
                   rowId,
                   selection,
@@ -2486,6 +2505,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     [hasSelectionActions],
   );
   const dismissSelection = useCallback(() => {
+    keepQuestionSelection.current = false;
     setActiveSelection(null);
   }, []);
   const [selectionMenuLayer, setSelectionMenuLayer] =
@@ -2533,6 +2553,43 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     messageActionData,
     messageActionSlots,
   ]);
+  const hasSideChatSelectionAction = messageActionSlots.some(
+    (slot) =>
+      slot.pluginId === "side-chat" &&
+      slot.id === "reply-in-side-chat" &&
+      slot.experimental_selectionItem !== undefined,
+  );
+  const replySelectionInSideChat = useCallback(
+    async (question: string) => {
+      if (activeSelection === null) return;
+      const actions = buildMessageActions({
+        slots: messageActionSlots,
+        data: messageActionData,
+        target: activeSelection.target,
+        selection: {
+          text: activeSelection.selection.text,
+          markdown: activeSelection.markdown,
+          internal_DO_NOT_USE_selectionQuestion: question,
+        },
+        composerHost,
+        actionContext: messageActionContext,
+      });
+      const action = actions.find(
+        (candidate) =>
+          candidate.pluginId === "side-chat" &&
+          candidate.key.startsWith("side-chat/reply-in-side-chat/"),
+      );
+      if (action === undefined) return;
+      await action.run("selection");
+    },
+    [
+      activeSelection,
+      composerHost,
+      messageActionContext,
+      messageActionData,
+      messageActionSlots,
+    ],
+  );
   const staticContextValue = useMemo<TimelineRendererStaticContextValue>(
     () => ({
       getViewRows,
@@ -2644,6 +2701,16 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                       <TimelineSelectionMenu
                         selection={activeSelection?.selection ?? null}
                         actions={selectionActions}
+                        onSendQuestion={props.onSendSelectionQuestion}
+                        onDraftQuestion={props.onDraftSelectionQuestion}
+                        onReplyInSideChat={
+                          hasSideChatSelectionAction
+                            ? replySelectionInSideChat
+                            : undefined
+                        }
+                        onQuestionFocus={() => {
+                          keepQuestionSelection.current = true;
+                        }}
                         onDismiss={dismissSelection}
                         container={selectionMenuLayer}
                       />

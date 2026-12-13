@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   type MouseEvent,
@@ -18,6 +19,7 @@ import {
   type MessageProseSelection,
 } from "./SelectableMessageProse.js";
 import type { ThreadTimelineMessageAction } from "./types.js";
+import { SelectionQuestion } from "./SelectionQuestion.js";
 
 const SELECTION_ACTION_BUTTON_CLASS =
   "inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs text-foreground transition-colors hover:bg-surface-recessed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring select-none disabled:pointer-events-none disabled:opacity-40 max-md:pointer-coarse:min-h-7 max-md:pointer-coarse:px-2 max-md:pointer-coarse:py-1";
@@ -29,6 +31,10 @@ export interface TimelineSelectionMenuProps {
   selection: MessageProseSelection | null;
   onAddToChat?: (text: string) => void;
   actions?: readonly ThreadTimelineMessageAction[];
+  onSendQuestion?: (quote: string, question: string) => Promise<void>;
+  onDraftQuestion?: (quote: string, question: string) => void;
+  onReplyInSideChat?: (question: string) => Promise<void>;
+  onQuestionFocus?: () => void;
   onDismiss: () => void;
   container?: HTMLElement | null;
 }
@@ -80,6 +86,7 @@ function visibleBounds(boundary: HTMLElement | undefined): DOMRect {
 function createSelectionAnchor(
   selection: MessageProseSelection,
   boundary: HTMLElement | undefined,
+  retainedRange?: Range,
 ): SelectionAnchorElement {
   const side = selection.anchorSide ?? "top";
   const bounds = typeof window === "undefined" ? null : visibleBounds(boundary);
@@ -97,7 +104,9 @@ function createSelectionAnchor(
     bounds === null
       ? pointTop
       : clampWithin(pointTop, bounds.top + inset, bounds.bottom - inset);
-  const range = typeof window === "undefined" ? null : liveSelectionRange();
+  const range =
+    retainedRange ??
+    (typeof window === "undefined" ? null : liveSelectionRange());
   const start = range?.startContainer ?? null;
   const contextElement =
     start instanceof Element ? start : (start?.parentElement ?? undefined);
@@ -206,16 +215,48 @@ export function TimelineSelectionMenu({
   selection,
   onAddToChat,
   actions = [],
+  onSendQuestion,
+  onDraftQuestion,
+  onReplyInSideChat,
+  onQuestionFocus,
   onDismiss,
   container,
 }: TimelineSelectionMenuProps) {
   const portalScopeProps = usePortalScopeProps();
+  const content = useRef<HTMLDivElement>(null);
+  const canAskQuestion =
+    onSendQuestion !== undefined && onDraftQuestion !== undefined;
+  const questionSource = useMemo(() => {
+    if (!canAskQuestion || selection === null) return null;
+    return {
+      quote: readSelectedMessageMarkdown() ?? selection.text,
+      range: liveSelectionRange()?.cloneRange(),
+    };
+  }, [canAskQuestion, selection]);
+  const sideChatAction = actions.find(
+    (action) =>
+      action.pluginId === "side-chat" &&
+      action.key.startsWith("side-chat/reply-in-side-chat/"),
+  );
+
+  useLayoutEffect(() => {
+    const range = questionSource?.range;
+    if (!range || typeof Highlight === "undefined" || !CSS.highlights) return;
+    const highlight = new Highlight(range);
+    CSS.highlights.set("bb-selection-question", highlight);
+    return () => {
+      if (CSS.highlights.get("bb-selection-question") === highlight) {
+        CSS.highlights.delete("bb-selection-question");
+      }
+    };
+  }, [questionSource]);
 
   useEffect(() => {
     if (selection === null || typeof window === "undefined") return;
     const dismissWhenSelectionLeaves = () => {
-      const range = liveSelectionRange();
-      const rect = range === null ? null : firstClientRect(range);
+      const range = questionSource?.range ?? liveSelectionRange();
+      const rect =
+        range === null || range.collapsed ? null : firstClientRect(range);
       if (rect === null || rect.bottom < 0 || rect.top > window.innerHeight) {
         onDismiss();
       }
@@ -226,9 +267,12 @@ export function TimelineSelectionMenu({
       window.removeEventListener("scroll", dismissWhenSelectionLeaves, true);
       window.removeEventListener("resize", dismissWhenSelectionLeaves);
     };
-  }, [selection, onDismiss]);
+  }, [selection, questionSource, onDismiss]);
 
-  const anchorSide = selection?.anchorSide ?? "top";
+  const anchorSide =
+    canAskQuestion && selection?.mouseSelection
+      ? "top"
+      : (selection?.anchorSide ?? "top");
   const collisionBoundary = useMemo(
     () => (container ? findClippingAncestor(container) : undefined),
     [container],
@@ -237,8 +281,14 @@ export function TimelineSelectionMenu({
     () =>
       selection === null
         ? DETACHED_ANCHOR
-        : createSelectionAnchor(selection, collisionBoundary),
-    [selection, collisionBoundary],
+        : createSelectionAnchor(
+            canAskQuestion && selection.mouseSelection
+              ? { ...selection, anchorSide: "top", anchorPoint: undefined }
+              : selection,
+            collisionBoundary,
+            questionSource?.range,
+          ),
+    [selection, collisionBoundary, canAskQuestion, questionSource],
   );
   const virtualAnchorRef = useMemo(
     () => ({ current: virtualAnchor }),
@@ -248,7 +298,7 @@ export function TimelineSelectionMenu({
   if (!selection) return null;
 
   const buttons: SelectionMenuButton[] = [
-    ...(onAddToChat
+    ...(onAddToChat && !canAskQuestion
       ? [
           {
             key: "add-to-chat",
@@ -266,9 +316,19 @@ export function TimelineSelectionMenu({
           },
         ]
       : []),
-    ...actions.map(messageActionButton),
+    ...actions
+      .filter(
+        (action) =>
+          !canAskQuestion ||
+          (sideChatAction !== undefined && action !== sideChatAction),
+      )
+      .map(messageActionButton),
   ];
-  if (buttons.length === 0) return null;
+  if (!canAskQuestion && buttons.length === 0) return null;
+  const finishQuestion = () => {
+    window.getSelection()?.removeAllRanges();
+    onDismiss();
+  };
 
   return (
     <PopoverPrimitive.Root
@@ -281,21 +341,50 @@ export function TimelineSelectionMenu({
       <PopoverPrimitive.Portal container={container ?? undefined}>
         <PopoverPrimitive.Content
           {...portalScopeProps}
-          role="group"
-          aria-label="Selection actions"
+          ref={content}
+          role={canAskQuestion ? "region" : "group"}
+          aria-label={
+            canAskQuestion ? "Selection question" : "Selection actions"
+          }
           data-touch-selection-passthrough
           side={anchorSide}
           align="center"
           sideOffset={6}
           collisionPadding={SELECTION_MENU_COLLISION_PADDING}
           collisionBoundary={collisionBoundary}
-          className={SELECTION_MENU_CONTENT_CLASS}
+          className={`${SELECTION_MENU_CONTENT_CLASS}${canAskQuestion ? " flex-col items-stretch p-1" : ""}`}
+          onFocusCapture={canAskQuestion ? onQuestionFocus : undefined}
           onPointerEnter={() => virtualAnchor.hold()}
           onPointerLeave={() => virtualAnchor.release()}
           onEscapeKeyDown={() => onDismiss()}
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            if (canAskQuestion && selection.mouseSelection) {
+              content.current
+                ?.querySelector("textarea")
+                ?.focus({ preventScroll: true });
+            }
+          }}
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
+          {questionSource !== null &&
+          onSendQuestion !== undefined &&
+          onDraftQuestion !== undefined ? (
+            <SelectionQuestion
+              onSend={(question) =>
+                onSendQuestion(questionSource.quote, question)
+              }
+              onAddToDraft={(question) =>
+                onDraftQuestion(questionSource.quote, question)
+              }
+              onReplyInSideChat={
+                sideChatAction !== undefined
+                  ? onReplyInSideChat
+                  : undefined
+              }
+              onFinish={finishQuestion}
+            />
+          ) : null}
           {buttons.map((action, index) => (
             <div key={action.key} className="flex items-center">
               {index > 0 ? (

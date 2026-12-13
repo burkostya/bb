@@ -20,6 +20,7 @@ export interface MessageProseSelection {
   anchorPoint?: SelectionAnchorPoint;
   anchorSide?: SelectionAnchorSide;
   sourceSeqEnd?: number;
+  mouseSelection?: boolean;
 }
 
 interface SelectableMessageProseProps {
@@ -241,12 +242,16 @@ function readSelectionWithinNode(
       rect: facts.firstClientRect(),
       text: facts.selectionText(),
     });
-  if (accepted) return report();
+  const withInputSource = (reported: MessageProseSelection | null) => {
+    if (reported !== null && anchor !== null) reported.mouseSelection = true;
+    return reported;
+  };
+  if (accepted) return withInputSource(report());
 
   if (selection.isCollapsed) return null;
 
   if (isSelectionBoundarySpillWithinNode(node, facts, intersectsNode)) {
-    return report();
+    return withInputSource(report());
   }
 
   return null;

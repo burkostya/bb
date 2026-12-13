@@ -35,6 +35,7 @@ export interface ThreadTimelineInlineMessageEditor {
 export type ThreadTimelineAddToChatHandler = (
   text: string,
   attachments?: readonly PromptDraftAttachment[],
+  question?: string,
 ) => void;
 
 export interface ThreadTimelineMessageAction {

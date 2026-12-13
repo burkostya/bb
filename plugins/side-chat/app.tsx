@@ -1,10 +1,11 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/ui/icon";
 import {
   definePluginApp,
   Markdown,
   ThreadChat,
+  useComposers,
   useSdk,
   type ExperimentalMessageAction,
   type ExperimentalMessageActionItemInput,
@@ -98,19 +99,22 @@ interface OpenSideChatArgs {
   anchorText: string;
   sourceSeqEnd: number | null;
   panel: ExperimentalPanelController;
+  question?: string;
 }
 
 const inFlightOpens = new Map<string, Promise<void>>();
+const pendingDrafts = new Map<string, string>();
 
 function openKey({
   sourceThreadId,
   anchorText,
   sourceSeqEnd,
+  question,
 }: Pick<
   OpenSideChatArgs,
-  "sourceThreadId" | "anchorText" | "sourceSeqEnd"
+  "sourceThreadId" | "anchorText" | "sourceSeqEnd" | "question"
 >): string {
-  return `${sourceThreadId}|${sourceSeqEnd ?? "tip"}|${anchorText}`;
+  return JSON.stringify([sourceThreadId, sourceSeqEnd, anchorText, question]);
 }
 
 function openSideChat(args: OpenSideChatArgs): Promise<void> {
@@ -131,6 +135,7 @@ function openSideChat(args: OpenSideChatArgs): Promise<void> {
 function replyInSideChat(
   input: ExperimentalMessageActionItemInput<undefined>,
   anchorText: string,
+  question?: string,
 ): ExperimentalMessageAction | null {
   if (input.message.role !== "assistant") return null;
   return {
@@ -141,6 +146,7 @@ function replyInSideChat(
         anchorText,
         sourceSeqEnd: input.message.sourceSeqEnd,
         panel: input.panel,
+        ...(question !== undefined ? { question } : {}),
       }),
   };
 }
@@ -150,6 +156,7 @@ async function createAndOpenSideChat({
   anchorText,
   sourceSeqEnd,
   panel,
+  question,
 }: OpenSideChatArgs): Promise<void> {
   let threadId: string;
   try {
@@ -162,11 +169,13 @@ async function createAndOpenSideChat({
     );
   } catch (error) {
     toast.error(
-      `Failed to start side chat: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
+      `Failed to start side chat: ${error instanceof Error ? error.message : String(error)}`,
     );
     throw error;
+  }
+  if (question) {
+    pendingDrafts.set(threadId, question);
+    setTimeout(() => pendingDrafts.delete(threadId), 5 * 60_000);
   }
   panel.openTab({
     tab: {
@@ -242,6 +251,23 @@ function SideChatPanel({ params }: ExperimentalThreadActionTabProps) {
   const parsed = parsePanelParams(params);
   const sideChatThreadId = parsed?.threadId ?? null;
   const sourceThreadId = parsed?.sourceThreadId ?? null;
+  const composers = useComposers();
+  useEffect(() => {
+    if (sideChatThreadId === null) return;
+    const question = pendingDrafts.get(sideChatThreadId);
+    if (question === undefined) return;
+    const composer = composers.find(
+      ({ scope }) =>
+        scope.kind === "thread" && scope.threadId === sideChatThreadId,
+    );
+    if (composer === undefined) return;
+    pendingDrafts.delete(sideChatThreadId);
+    composer.replace((current) => ({
+      ...current,
+      text: current.text ? `${current.text}\n\n${question}` : question,
+    }));
+    composer.focus();
+  }, [composers, sideChatThreadId]);
 
   const sendToMain = useCallback(
     async (message: { text: string; threadId: string }) => {
@@ -310,7 +336,11 @@ export default definePluginApp((app) => {
     experimental_surfaces: ["thread-view"],
     experimental_item: (input) => replyInSideChat(input, input.message.text),
     experimental_selectionItem: (input) =>
-      replyInSideChat(input, input.selection.text),
+      replyInSideChat(
+        input,
+        input.selection.text,
+        input.selection.internal_DO_NOT_USE_selectionQuestion,
+      ),
   });
   app.slots.experimental_tab({
     context: { kind: "thread" },
