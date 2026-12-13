@@ -702,6 +702,7 @@ like the matching thread menu item.
 | Terminal           | Find in scrollback                           | `Cmd+F` / `Ctrl+Shift+F`    | Terminal focus           |
 | Files and terminal | Open in preferred app                        | `Mod+O`                     | All clients              |
 | Composer           | Focus composer                               | `Mod+Shift+C`               | All clients              |
+| Composer           | Toggle dictation                             | `F4`                        | All clients              |
 | Composer           | Toggle model picker                          | `Mod+Shift+M`               | All clients              |
 | Composer           | Cycle model forward / backward               | `Alt+M` / `Alt+Shift+M`     | All clients              |
 | Composer           | Cycle provider forward / backward            | `Alt+P` / `Alt+Shift+P`     | All clients              |

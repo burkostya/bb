@@ -480,6 +480,10 @@ and `sdk.files.remove({ recursive: true, ... })` first stop processes whose
 working directory is inside the directory, including dev servers in nested
 checkouts (macOS and Linux only).
 
+`F4` (`composer.voice.toggle`) starts dictation in the active composer.
+Press it again to stop recording and insert the transcript without sending.
+Rebind it in Settings → Keyboard or with `bb settings keyboard set composer.voice.toggle <shortcut|disabled>`.
+
 Voice transcription uses the Voice input service chosen with
 `bb settings ai-services set voice <automatic|off|service-id>`. bb accepts
 recordings up to 25 MB, and each service may set a lower limit; Codex takes up

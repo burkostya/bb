@@ -22,6 +22,7 @@ import {
   type PluginComposerHost,
 } from "@/components/plugin/plugin-composer-host";
 import { ControlledComposerBox } from "@/test/fixtures/controlled-composer-box";
+import type { PromptVoiceConfig } from "./ComposerBox";
 import { testTypeaheadConfig } from "@/test/fixtures/composer-search";
 import type {
   ExperimentalComposerCommandRegistration,
@@ -46,6 +47,15 @@ vi.mock("@/hooks/queries/system-queries", () => ({
           command: "composer.focus",
           desktopOnly: false,
           shortcut: { ...SHORTCUT, key: "c" },
+          when: {
+            all: ["mainSurface", "promptAvailable"],
+            none: ["modalOpen", "terminalFocus", "browserFocus"],
+          },
+        },
+        {
+          command: "composer.voice.toggle",
+          desktopOnly: false,
+          shortcut: { ...SHORTCUT, control: false, key: "F4" },
           when: {
             all: ["mainSurface", "promptAvailable"],
             none: ["modalOpen", "terminalFocus", "browserFocus"],
@@ -95,12 +105,14 @@ function Composer({
   scope = { kind: "new-thread", projectId: null },
   onFocusCommand,
   suppressPluginComposerCustomizations = false,
+  voice,
 }: {
   composerKey: string;
   role: "primary" | "secondary";
   scope?: PluginComposerScope;
   onFocusCommand(): void;
   suppressPluginComposerCustomizations?: boolean;
+  voice?: PromptVoiceConfig;
 }) {
   const host: PluginComposerHost = {
     scope,
@@ -127,6 +139,7 @@ function Composer({
           suppressPluginComposerCustomizations={
             suppressPluginComposerCustomizations
           }
+          voice={voice}
           autoFocus={false}
           mentionMenuPlacement="bottom"
           typeahead={testTypeaheadConfig()}
@@ -151,7 +164,28 @@ function RunnerProbe({
   return null;
 }
 
-function renderComposers() {
+function mockVoice(state: PromptVoiceConfig["state"]) {
+  return {
+    state,
+    delivery: "insert",
+    microphoneWarning: null,
+    isSupported: true,
+    stream: null,
+    failedRecordings: [],
+    start: vi.fn(),
+    stop: vi.fn(),
+    send: vi.fn(),
+    retry: vi.fn(),
+    discard: vi.fn(),
+    download: vi.fn(),
+    cancel: vi.fn(),
+  } satisfies PromptVoiceConfig;
+}
+
+function renderComposers(voice?: {
+  main: PromptVoiceConfig;
+  side: PromptVoiceConfig;
+}) {
   const focused: string[] = [];
   const runner: { current: AppCommandRunner | null } = { current: null };
   const view = render(
@@ -167,6 +201,7 @@ function renderComposers() {
           composerKey="main"
           role="primary"
           onFocusCommand={() => focused.push("main")}
+          voice={voice?.main}
         />
         <Composer
           composerKey="side"
@@ -178,6 +213,7 @@ function renderComposers() {
             environmentId: null,
           }}
           onFocusCommand={() => focused.push("side")}
+          voice={voice?.side}
         />
         <Composer
           composerKey="sent-message"
@@ -202,13 +238,17 @@ function renderComposers() {
   return { view, runner, focused, editorIn };
 }
 
-function press(target: HTMLElement, key: string): KeyboardEvent {
+function press(
+  target: HTMLElement,
+  key: string,
+  options: KeyboardEventInit = { ctrlKey: true },
+): KeyboardEvent {
   target.focus();
   const event = new KeyboardEvent("keydown", {
     bubbles: true,
     cancelable: true,
     key,
-    ctrlKey: true,
+    ...options,
   });
   act(() => {
     target.dispatchEvent(event);
@@ -318,6 +358,45 @@ describe("composer commands", () => {
 
     expect(runs).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
+  });
+
+  it("starts F4 dictation in the primary composer and stops the focused secondary recording without sending", () => {
+    const main = mockVoice("idle");
+    const side = mockVoice("recording");
+    const { view, editorIn } = renderComposers({ main, side });
+    const elsewhere = view.getByRole("button", { name: "Elsewhere" });
+
+    expect(
+      view
+        .getByRole("button", { name: "Start voice input" })
+        .getAttribute("aria-keyshortcuts"),
+    ).toBe("F4");
+    expect(press(elsewhere, "F4", {}).defaultPrevented).toBe(true);
+    expect(press(editorIn("side"), "F4", {}).defaultPrevented).toBe(true);
+
+    expect(main.start).toHaveBeenCalledOnce();
+    expect(main.stop).not.toHaveBeenCalled();
+    expect(side.start).not.toHaveBeenCalled();
+    expect(side.stop).toHaveBeenCalledOnce();
+    expect(side.send).not.toHaveBeenCalled();
+  });
+
+  it("does not start a new dictation from key repeat, a terminal, or a composer already transcribing", () => {
+    const main = mockVoice("idle");
+    const side = mockVoice("transcribing");
+    const { view, editorIn } = renderComposers({ main, side });
+
+    expect(
+      press(editorIn("main"), "F4", { repeat: true }).defaultPrevented,
+    ).toBe(false);
+    expect(press(view.getByText("Terminal"), "F4", {}).defaultPrevented).toBe(
+      false,
+    );
+    press(editorIn("side"), "F4", {});
+
+    expect(main.start).not.toHaveBeenCalled();
+    expect(side.start).not.toHaveBeenCalled();
+    expect(side.stop).not.toHaveBeenCalled();
   });
 
   it("dispatches a palette invocation to the composer focused when it opened", () => {

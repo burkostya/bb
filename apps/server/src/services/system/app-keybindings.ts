@@ -326,6 +326,7 @@ export const DEFAULT_APP_KEYBINDINGS: AppDefaultKeybindings = [
     { mod: true, shift: true },
     composerWithoutModal,
   ),
+  binding("composer.voice.toggle", "F4", {}, composerWithoutModal),
   binding(
     "modelPicker.toggle",
     "m",
