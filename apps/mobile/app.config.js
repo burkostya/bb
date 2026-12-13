@@ -7,6 +7,7 @@ module.exports = ({ config }) => {
     throw new Error("BB_MOBILE_VARIANT must be production or dev");
   }
   const isDev = variant === "dev";
+  const trustUserCas = process.env.BB_MOBILE_ANDROID_TRUST_USER_CAS === "1";
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON
     ? resolve(process.env.GOOGLE_SERVICES_JSON)
     : resolve(__dirname, "google-services.json");
@@ -27,21 +28,23 @@ module.exports = ({ config }) => {
           name: "bb dev",
           icon: "./assets/icon-dev.png",
           web: { ...config.web, favicon: "./assets/favicon-dev.png" },
-          plugins: config.plugins.map((plugin) =>
-            Array.isArray(plugin) && plugin[0] === "expo-splash-screen"
-              ? [
-                  plugin[0],
-                  {
-                    ...plugin[1],
-                    image: "./assets/splash-logo-dev.png",
-                    dark: {
-                      ...plugin[1].dark,
+          plugins: config.plugins
+            .map((plugin) =>
+              Array.isArray(plugin) && plugin[0] === "expo-splash-screen"
+                ? [
+                    plugin[0],
+                    {
+                      ...plugin[1],
                       image: "./assets/splash-logo-dev.png",
+                      dark: {
+                        ...plugin[1].dark,
+                        image: "./assets/splash-logo-dev.png",
+                      },
                     },
-                  },
-                ]
-              : plugin,
-          ),
+                  ]
+                : plugin,
+            )
+            .concat(trustUserCas ? ["./plugins/with-android-user-ca"] : []),
         }
       : {}),
     android: {
