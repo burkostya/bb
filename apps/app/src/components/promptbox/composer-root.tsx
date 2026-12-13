@@ -42,6 +42,7 @@ export interface ComposerRootHost {
   registerEditor(editor: PublishedEditor): () => void;
   attachEditor(getEditor: () => ExperimentalComposerEditor): () => void;
   onFocusCommand: (() => void) | undefined;
+  toggleVoiceInput: (() => void) | undefined;
   reportMenuLayout:
     | ((layout: { height: number; isOpen: boolean }) => void)
     | null;
@@ -204,6 +205,12 @@ export function ComposerRoot({
     <ComposerCommandOwnerProvider value={ownsCommand}>
       {onFocusCommand !== undefined ? (
         <ComposerCommand command="composer.focus" run={onFocusCommand} />
+      ) : null}
+      {host.toggleVoiceInput !== undefined ? (
+        <ComposerCommand
+          command="composer.voice.toggle"
+          run={host.toggleVoiceInput}
+        />
       ) : null}
       {runsPluginCommands ? <PluginComposerCommands /> : null}
     </ComposerCommandOwnerProvider>

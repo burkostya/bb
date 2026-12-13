@@ -183,6 +183,33 @@ describe("app keybindings", () => {
   });
 
   it.each(DEFAULT_KEYBINDING_CLIENTS)(
+    "defaults to F4 for composer dictation: $name",
+    (client) => {
+      const bindings = applyAppKeybindingOverrides(DEFAULT_APP_KEYBINDINGS, []);
+      expect(
+        bindings.find(
+          (binding) =>
+            binding.command === "composer.voice.toggle" &&
+            isAppKeybindingAvailableForClient(binding, client),
+        ),
+      ).toMatchObject({
+        shortcut: {
+          key: "F4",
+          mod: false,
+          meta: false,
+          control: false,
+          alt: false,
+          shift: false,
+        },
+        when: {
+          all: ["mainSurface", "promptAvailable"],
+          none: ["modalOpen", "terminalFocus", "browserFocus"],
+        },
+      });
+    },
+  );
+
+  it.each(DEFAULT_KEYBINDING_CLIENTS)(
     "runs question actions from the card's text field but not other text fields: $name",
     (client) => {
       const defaults = applyAppKeybindingOverrides(DEFAULT_APP_KEYBINDINGS, []);

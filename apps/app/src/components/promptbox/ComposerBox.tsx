@@ -682,11 +682,20 @@ function useComposerRendererHostApi({
     },
     [promptBoxRef],
   );
+  const toggleVoiceInput =
+    voice?.isSupported !== true ||
+    (voice.state !== "recording" && submission?.isSubmitting === true)
+      ? undefined
+      : () => {
+          if (voice.state === "recording") voice.stop();
+          else if (voice.state !== "transcribing") void voice.start();
+        };
   const rootHost: ComposerRootHost = {
     key,
     registerEditor,
     attachEditor,
     onFocusCommand,
+    toggleVoiceInput,
     reportMenuLayout: reportTypeaheadLayout,
     runsPluginCommands: host !== null,
     composerHost: host,

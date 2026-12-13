@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps } from "react";
+import { useContext, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@bb/shared-ui/lib/utils";
 import { Button } from "@bb/shared-ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@bb/shared-ui/tooltip";
@@ -6,6 +6,8 @@ import { Icon } from "@bb/shared-ui/icon";
 import { Popover, PopoverAnchor } from "@bb/shared-ui/popover";
 import { MicrophonePreferencesSplit } from "./MicrophonePreferencesSplit";
 import { MicrophonePreferencesPopoverContent } from "./MicrophonePreferencesPopoverContent";
+import { useAppCommandShortcut } from "@/components/commands/AppCommandProvider";
+import { ComposerRootHostContext } from "./composer-root";
 
 export function VoiceInputButton({
   warning,
@@ -13,6 +15,9 @@ export function VoiceInputButton({
 }: ComponentProps<typeof Button> & {
   warning: string | null;
 }) {
+  const voiceShortcut = useAppCommandShortcut("composer.voice.toggle");
+  const composer = useContext(ComposerRootHostContext);
+  const shortcut = composer?.toggleVoiceInput ? voiceShortcut : null;
   const [open, setOpen] = useState(false);
   const [recoveredWarning, setRecoveredWarning] = useState<string | null>(null);
   const visibleWarning = recoveredWarning === warning ? null : warning;
@@ -45,6 +50,9 @@ export function VoiceInputButton({
                     props.onClick?.(event);
                   }
                 }}
+                aria-keyshortcuts={
+                  shortcut?.ariaKeyshortcuts ?? props["aria-keyshortcuts"]
+                }
                 aria-description="Right-click or press Shift+F10 for voice preferences"
                 onContextMenu={(event) => {
                   event.preventDefault();
@@ -81,7 +89,7 @@ export function VoiceInputButton({
                   </span>
                 </>
               ) : (
-                "Start voice input · Right-click for voice preferences"
+                `Start voice input${shortcut ? ` (${shortcut.label})` : ""} · Right-click for voice preferences`
               )}
             </TooltipContent>
           </Tooltip>

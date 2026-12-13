@@ -90,6 +90,7 @@ export const APP_COMMAND_IDS = [
   "terminal.open",
   "terminal.find",
   "composer.focus",
+  "composer.voice.toggle",
   "modelPicker.toggle",
   "modelPicker.cycleModel",
   "modelPicker.cycleModelBackward",

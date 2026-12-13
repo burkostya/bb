@@ -291,6 +291,11 @@ export const APP_COMMAND_GROUPS: readonly AppCommandGroup[] = [
         "Focus the active composer's input and move the caret to the end.",
       ),
       command(
+        "composer.voice.toggle",
+        "Toggle dictation",
+        "Start recording or stop and insert the transcript without sending.",
+      ),
+      command(
         "modelPicker.toggle",
         "Toggle model picker",
         "Open or close the focused composer's model picker.",
