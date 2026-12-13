@@ -1007,6 +1007,11 @@
   inherits: false;
 }
 
+::highlight(bb-selection-question) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
 body.sidebar-resizing [data-sidebar="gap"],
 body.sidebar-resizing [data-sidebar="panel"] {
   transition-duration: 0ms !important;

@@ -60,6 +60,8 @@ export interface ThreadTimelineSurfaceProps {
   leadingContent?: ReactNode;
   onEditMessage?: ThreadTimelineEditMessageHandler;
   inlineMessageEditor?: ThreadTimelineInlineMessageEditor;
+  onSendSelectionQuestion?: (quote: string, question: string) => Promise<void>;
+  onDraftSelectionQuestion?: (quote: string, question: string) => void;
   instanceMessageActions?: readonly PluginMessageActionSlot[];
   onLoadOlderRows?: () => Promise<void> | void;
   onPinnedToLatestRows?: () => void;
@@ -153,6 +155,8 @@ export function ThreadTimelineSurface({
   leadingContent,
   onEditMessage,
   inlineMessageEditor,
+  onSendSelectionQuestion,
+  onDraftSelectionQuestion,
   instanceMessageActions,
   onLoadOlderRows,
   onPinnedToLatestRows,
@@ -269,6 +273,8 @@ export function ThreadTimelineSurface({
             activeTurnDisplay={activeTurnDisplay}
             onEditMessage={onEditMessage}
             inlineMessageEditor={inlineMessageEditor}
+            onSendSelectionQuestion={onSendSelectionQuestion}
+            onDraftSelectionQuestion={onDraftSelectionQuestion}
             instanceMessageActions={instanceMessageActions}
             onTitleAction={onTitleAction}
             projectId={projectId}

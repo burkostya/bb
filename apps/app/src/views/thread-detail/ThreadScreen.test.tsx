@@ -26,6 +26,7 @@ import { ThreadScreen, type ThreadScreenPresentation } from "./ThreadScreen";
 
 const mocks = vi.hoisted(() => ({
   editMessageMutateAsync: vi.fn(),
+  sendMessageMutateAsync: vi.fn(),
   pendingInteractions: [] as PendingInteraction[],
   promptAreaProps: [] as Array<Record<string, unknown>>,
   surfaceProps: [] as Array<Record<string, unknown>>,
@@ -70,7 +71,10 @@ vi.mock(
         isPending: false,
         mutateAsync: mocks.editMessageMutateAsync,
       }),
-      useSendThreadMessage: () => ({ isPending: false, mutateAsync: vi.fn() }),
+      useSendThreadMessage: () => ({
+        isPending: false,
+        mutateAsync: mocks.sendMessageMutateAsync,
+      }),
     };
   },
 );

@@ -17,6 +17,7 @@ import type {
   TimelineRow,
 } from "@bb/server-contract";
 import { appendQuoteAndAttachmentsToDraft } from "@get-bb/plugin-sdk/internal/composer-handle";
+import { appendQuoteToDraftText } from "@get-bb/plugin-sdk/internal/composer-draft-transforms";
 import {
   arePromptDraftStatesEqual,
   isPromptDraftEmpty,
@@ -195,7 +196,11 @@ export function useThreadComposerAddToChat(thread: {
     [thread.id, thread.projectId],
   );
   return useCallback(
-    (text: string, attachments?: readonly PromptDraftAttachment[]) => {
+    (
+      text: string,
+      attachments?: readonly PromptDraftAttachment[],
+      question?: string,
+    ) => {
       if (isCompactViewport && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -203,9 +208,16 @@ export function useThreadComposerAddToChat(thread: {
         ...promptDraft,
         focus: () => requestComposerFocus(promptDraft.storageKey),
       });
-      composerActions.replace((current) =>
-        appendQuoteAndAttachmentsToDraft(current, text, attachments ?? []),
-      );
+      composerActions.replace((current) => {
+        const quoted = appendQuoteAndAttachmentsToDraft(
+          current,
+          text,
+          attachments ?? [],
+        );
+        return question
+          ? { ...quoted, text: `${quoted.text}\n${question}\n` }
+          : quoted;
+      });
       composerActions.focus();
     },
     [isCompactViewport, promptDraft],
@@ -642,6 +654,16 @@ export function ThreadScreen({
   const steerActiveThreadOnEnter = useSteerActiveThreadOnEnter();
   const isPanelPresentation = presentation.kind !== "page";
   const selectionAddToChat = composer ? handleAddToChat : undefined;
+  const sendSelectionQuestion = async (quote: string, question: string) => {
+    const draft = appendQuoteToDraftText({ text: "" }, quote);
+    await sendMessage.mutateAsync({
+      id: thread.id,
+      mode: "queue-if-active",
+      input: [
+        { type: "text", text: `${draft.text}\n${question}`, mentions: [] },
+      ],
+    });
+  };
   const surface = (
     <SelectionAddToChatContext.Provider value={selectionAddToChat}>
       <MessageActionSurfaceProvider value={timelineHost.messageActionSurface}>
@@ -670,6 +692,16 @@ export function ThreadScreen({
           instanceMessageActions={timelineHost.instanceMessageActions}
           onEditMessage={handleEditSentMessage}
           inlineMessageEditor={inlineMessageEditor}
+          onSendSelectionQuestion={
+            composer && !hasPendingInteraction && !isPanelPresentation
+              ? sendSelectionQuestion
+              : undefined
+          }
+          onDraftSelectionQuestion={
+            selectionAddToChat === undefined
+              ? undefined
+              : (quote, question) => handleAddToChat(quote, undefined, question)
+          }
           onLoadOlderRows={timeline.loadOlderTimelineRows}
           onPinnedToLatestRows={timeline.releaseRowsAboveLatestWindow}
           onTitleAction={timelineHost.onTitleAction ?? undefined}
