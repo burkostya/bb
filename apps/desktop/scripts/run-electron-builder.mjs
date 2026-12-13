@@ -197,13 +197,16 @@ function resolveElectronBuilderConfig(baseConfig, env, electronBuilderArgs) {
   config.appId = releaseConfig.appId;
   config.artifactName = releaseConfig.artifactName;
   config.productName = releaseConfig.applicationName;
-  config.publish = [
-    {
-      channel: releaseChannel,
-      provider: "generic",
-      url: createDesktopUpdateReleaseBaseUrl(releaseConfig.releaseTag),
-    },
-  ];
+  config.publish =
+    env.BB_DESKTOP_MANUAL_UPDATES === "1"
+      ? null
+      : [
+          {
+            channel: releaseChannel,
+            provider: "generic",
+            url: createDesktopUpdateReleaseBaseUrl(releaseConfig.releaseTag),
+          },
+        ];
 
   return {
     config,

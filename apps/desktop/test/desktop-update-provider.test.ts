@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { resolveDesktopUpdateSupport } from "../src/desktop-update-provider.js";
 
 const APP_IMAGE_PATH = "/home/user/Apps/bb-0.37.0-x86_64.AppImage";
@@ -6,6 +6,23 @@ const alwaysReplaceable = () => true;
 const neverReplaceable = () => false;
 
 describe("desktop update support", () => {
+  it("does not contact the upstream updater in manual-update builds", () => {
+    vi.stubEnv("BB_DESKTOP_MANUAL_UPDATES", "1");
+    try {
+      const canReplaceAppImage = vi.fn(alwaysReplaceable);
+      expect(
+        resolveDesktopUpdateSupport({
+          canReplaceAppImage,
+          env: { APPIMAGE: APP_IMAGE_PATH },
+          platform: "linux",
+        }),
+      ).toEqual({ autoUpdate: false, versionCheck: false });
+      expect(canReplaceAppImage).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("enables both update paths on macOS", () => {
     expect(
       resolveDesktopUpdateSupport({
