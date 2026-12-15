@@ -1000,6 +1000,102 @@ export interface ExperimentalAppOverlayRegistration {
   component: ComponentType<ExperimentalAppOverlayProps>;
 }
 
+/** Surface that owns the selection a selection menu is anchored to. */
+export type ExperimentalSelectionMenuSurface =
+  | "thread"
+  | "gitDiff"
+  | "secondaryPanel"
+  | "terminal";
+
+/** One message-action row entry handed to a selection menu plugin. */
+export interface ExperimentalSelectionMenuAction {
+  /** Stable key of the underlying message action. */
+  id: string;
+  label: string;
+  /** Icon node core already rendered for the action, or null. */
+  icon: ReactNode;
+  disabled: boolean;
+  /** Run the underlying message action; core confirms where needed. */
+  run(): Promise<void>;
+}
+
+/**
+ * Voice-input bridge for the selection menu. Mirrors the built-in
+ * question form's microphone: start and stop a recording, and subscribe
+ * to finished transcripts instead of owning the recording pipeline.
+ * Only provided on surfaces whose built-in menu has a microphone.
+ */
+export interface ExperimentalSelectionMenuVoice {
+  isSupported: boolean;
+  isRecording: boolean;
+  isProcessing: boolean;
+  isListening: boolean;
+  microphoneWarning: string | null;
+  start(): void;
+  stop(): void;
+  cancel(): void;
+  /** Subscribe to finished transcripts; returns an unsubscribe function. */
+  onTranscript(
+    listener: (transcript: string, delivery: "insert" | "send") => void,
+  ): () => void;
+}
+
+/** Props of an {@link ExperimentalSelectionMenuRegistration} component. */
+export interface ExperimentalSelectionMenuProps {
+  /** The selection the menu is anchored to. */
+  selection: {
+    /** Selection as plain text. */
+    text: string;
+    /** Selection as markdown, the form core sends as a question. */
+    markdown: string;
+    /** Side the popover opened on. */
+    anchorSide: "top" | "bottom";
+  };
+  /** Surface that owns the selection. */
+  surface: ExperimentalSelectionMenuSurface;
+  /**
+   * Core chat callbacks; the same paths the built-in menu uses. A
+   * callback is absent when the surface does not support the action.
+   * `send` and `addToChat` dismiss the menu after they run, matching the
+   * built-in buttons; `dismiss` closes the menu without acting.
+   */
+  callbacks: {
+    send?(question: string): Promise<void>;
+    addToDraft?(question: string): void;
+    replyInSideChat?(question: string): Promise<void>;
+    /** The plugin chooses the text; the built-in "Add to chat" button adds the selected quote. */
+    addToChat?(text: string): void;
+    dismiss(): void;
+  };
+  /** Voice bridge, or undefined where the surface has no microphone. */
+  voice?: ExperimentalSelectionMenuVoice | undefined;
+  /** Message actions core collected for this selection. */
+  actions: readonly ExperimentalSelectionMenuAction[];
+}
+
+/**
+ * Replace the contents of the built-in selection menu: the popover bb
+ * shows over a text selection in the thread timeline, a diff, a
+ * secondary panel, or the terminal.
+ *
+ * Core keeps the popover shell and lifecycle: anchoring to the
+ * selection, collision handling, dismissal on scroll and resize, quote
+ * highlighting, and every callback below. The plugin owns what is
+ * drawn inside the popover, including its own layout and padding.
+ *
+ * Registrations are additive. When no plugin registers this slot, the
+ * plugin frontend is unavailable, or the registered component throws,
+ * the built-in selection menu renders unchanged. When several plugins
+ * register, the first plugin id in lexical order wins.
+ *
+ * Experimental: see docs/api_to_audit.md.
+ */
+export interface ExperimentalSelectionMenuRegistration {
+  /** Unique within the plugin; letters, digits, `-`, `_`. */
+  id: string;
+  component: ComponentType<ExperimentalSelectionMenuProps>;
+}
+
 /**
  * Render one row in the first-run setup guide's "Where you use bb" group.
  * Internal to bb's bundled connect plugin; not part of the plugin API.
@@ -4830,6 +4926,14 @@ export interface PluginAppSlots {
    */
   experimental_appOverlay(
     registration: ExperimentalAppOverlayRegistration,
+  ): void;
+  /**
+   * Replace the selection menu's contents (see
+   * {@link ExperimentalSelectionMenuRegistration}). Experimental: see
+   * docs/api_to_audit.md.
+   */
+  experimental_selectionMenu(
+    registration: ExperimentalSelectionMenuRegistration,
   ): void;
   /**
    * Render a setup guide row (see

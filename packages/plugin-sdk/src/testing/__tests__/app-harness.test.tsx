@@ -388,6 +388,40 @@ describe("loadPluginApp", () => {
     ).rejects.toThrow('slots.experimental_appOverlay: duplicate id "office"');
   });
 
+  it("captures and validates selection menu registrations", async () => {
+    function Menu() {
+      return <div>menu</div>;
+    }
+    const captured = await loadPluginApp(
+      definePluginApp((builder) => {
+        builder.slots.experimental_selectionMenu({
+          id: "pretty",
+          component: Menu,
+        });
+      }),
+    );
+
+    expect(captured.selectionMenus).toEqual([
+      { id: "pretty", component: Menu },
+    ]);
+    await expect(
+      loadPluginApp(
+        definePluginApp((builder) => {
+          builder.slots.experimental_selectionMenu({
+            id: "pretty",
+            component: Menu,
+          });
+          builder.slots.experimental_selectionMenu({
+            id: "pretty",
+            component: Menu,
+          });
+        }),
+      ),
+    ).rejects.toThrow(
+      'slots.experimental_selectionMenu: duplicate id "pretty"',
+    );
+  });
+
   it("captures and validates setup guide section registrations", async () => {
     function Section() {
       return <li>section</li>;

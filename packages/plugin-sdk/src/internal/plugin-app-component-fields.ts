@@ -44,6 +44,7 @@ export const PLUGIN_APP_COMPONENT_FIELDS: {
   homepageSections: ["component"],
   settingsSections: ["component"],
   appOverlays: ["component"],
+  selectionMenus: ["component"],
   setupGuideSections: ["component"],
   navPanels: [
     "component",

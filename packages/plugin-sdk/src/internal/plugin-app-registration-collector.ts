@@ -11,6 +11,7 @@ import type {
   ExperimentalTabRegistration,
   ComposerCustomization,
   ExperimentalAppOverlayRegistration,
+  ExperimentalSelectionMenuRegistration,
   InternalDoNotUseSetupGuideSectionRegistration,
   ExperimentalCodeFenceRendererRegistration,
   ExperimentalSidebarFooter,
@@ -622,6 +623,7 @@ export interface CollectedPluginAppRegistrations {
   homepageSections: PluginHomepageSectionRegistration[];
   settingsSections: PluginSettingsSectionRegistration[];
   appOverlays: ExperimentalAppOverlayRegistration[];
+  selectionMenus: ExperimentalSelectionMenuRegistration[];
   setupGuideSections: InternalDoNotUseSetupGuideSectionRegistration[];
   navPanels: LegacyNavPanelRegistration[];
   tabs: ExperimentalTabRegistration[];
@@ -791,6 +793,7 @@ export function collectPluginAppRegistrations(
     homepageSections: [],
     settingsSections: [],
     appOverlays: [],
+    selectionMenus: [],
     setupGuideSections: [],
     navPanels: [],
     tabs: [],
@@ -846,6 +849,7 @@ export function collectPluginAppRegistrations(
     homepageSection: new Set<string>(),
     settingsSection: new Set<string>(),
     appOverlay: new Set<string>(),
+    selectionMenu: new Set<string>(),
     setupGuideSection: new Set<string>(),
     navPanel: new Set<string>(),
     tab: new Set<string>(),
@@ -1142,6 +1146,15 @@ export function collectPluginAppRegistrations(
         const id = requireSlotId(kind, registration?.id);
         requireUniqueId(kind, seenIds.appOverlay, id);
         collected.appOverlays.push({
+          id,
+          component: requireComponent(kind, registration.component),
+        });
+      },
+      experimental_selectionMenu(registration) {
+        const kind = "slots.experimental_selectionMenu";
+        const id = requireSlotId(kind, registration?.id);
+        requireUniqueId(kind, seenIds.selectionMenu, id);
+        collected.selectionMenus.push({
           id,
           component: requireComponent(kind, registration.component),
         });
