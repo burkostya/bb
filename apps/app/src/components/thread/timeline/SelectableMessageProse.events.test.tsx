@@ -6,6 +6,7 @@ import {
   MULTI_CLICK_SELECTION_REPORT_DELAY_MS,
   SelectableMessageProse,
   TOUCH_SELECTION_HANDLE_CLEARANCE_PX,
+  forceSelectionReport,
 } from "./SelectableMessageProse.js";
 
 afterEach(() => {
@@ -225,6 +226,34 @@ describe("SelectableMessageProse", () => {
     await waitFor(() =>
       expect(onSelect).toHaveBeenCalledWith(
         expect.objectContaining({ text: "answer text" }),
+      ),
+    );
+  });
+
+  it("re-reports the live selection when forced without a pointer event", async () => {
+    const onSelect = vi.fn();
+    const { getByText } = render(
+      <SelectableMessageProse onSelect={onSelect}>
+        Selectable answer text
+      </SelectableMessageProse>,
+    );
+    const textNode = getByText("Selectable answer text").firstChild;
+    expect(textNode).not.toBeNull();
+    mockWindowSelection({ node: textNode!, text: "first selection" });
+
+    fireEvent.pointerDown(document);
+    fireEvent.pointerUp(document);
+    await waitFor(() =>
+      expect(onSelect).toHaveBeenCalledWith(
+        expect.objectContaining({ text: "first selection" }),
+      ),
+    );
+
+    mockWindowSelection({ node: textNode!, text: "second selection" });
+    forceSelectionReport();
+    await waitFor(() =>
+      expect(onSelect).toHaveBeenLastCalledWith(
+        expect.objectContaining({ text: "second selection" }),
       ),
     );
   });

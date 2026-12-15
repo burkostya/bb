@@ -447,6 +447,14 @@ function cancelSharedFrame(): void {
   sharedFrame = null;
 }
 
+export function forceSelectionReport(): void {
+  scheduleSharedReport();
+}
+
+export function isSelectionPointerGestureActive(): boolean {
+  return pointerIsDown;
+}
+
 function cancelMultiClickTimer(instance: SelectableProseInstance): void {
   if (instance.multiClickTimer === null) return;
   window.clearTimeout(instance.multiClickTimer);

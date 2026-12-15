@@ -70,6 +70,8 @@ import {
 import { buildAttachmentItems } from "./ConversationAttachments.js";
 import { TimelineSelectionMenu } from "./TimelineSelectionMenu.js";
 import {
+  forceSelectionReport,
+  isSelectionPointerGestureActive,
   readSelectedMessageMarkdown,
   type MessageProseSelection,
 } from "./SelectableMessageProse.js";
@@ -2508,6 +2510,43 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     keepQuestionSelection.current = false;
     setActiveSelection(null);
   }, []);
+  const trackedSelection = useRef(activeSelection);
+  useLayoutEffect(() => {
+    trackedSelection.current = activeSelection;
+  });
+  const selectionMenuOpen = activeSelection !== null;
+  useEffect(() => {
+    if (!selectionMenuOpen) return;
+    let mismatchTimer: number | null = null;
+    const clearMismatchTimer = () => {
+      if (mismatchTimer === null) return;
+      window.clearTimeout(mismatchTimer);
+      mismatchTimer = null;
+    };
+    const revalidateLiveSelection = () => {
+      if (isSelectionPointerGestureActive()) return;
+      forceSelectionReport();
+      clearMismatchTimer();
+      mismatchTimer = window.setTimeout(() => {
+        mismatchTimer = null;
+        const tracked = trackedSelection.current;
+        if (tracked === null) return;
+        const live = window.getSelection();
+        if (live === null || live.isCollapsed || live.rangeCount === 0) return;
+        const liveText = live.toString().trim();
+        if (liveText.length === 0) return;
+        if (liveText === tracked.selection.text) return;
+        dismissSelection();
+      }, 150);
+    };
+    document.addEventListener("selectionchange", revalidateLiveSelection);
+    document.addEventListener("pointerup", revalidateLiveSelection);
+    return () => {
+      document.removeEventListener("selectionchange", revalidateLiveSelection);
+      document.removeEventListener("pointerup", revalidateLiveSelection);
+      clearMismatchTimer();
+    };
+  }, [selectionMenuOpen, dismissSelection]);
   const [selectionMenuLayer, setSelectionMenuLayer] =
     useState<HTMLDivElement | null>(null);
   const navigationHost = useAppNavigationHost();
