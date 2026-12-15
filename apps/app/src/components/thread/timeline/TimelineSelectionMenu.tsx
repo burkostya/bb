@@ -13,6 +13,20 @@ import { preventOverlayTriggerSelection } from "@bb/shared-ui/overlay-trigger";
 import { usePortalScopeProps } from "@/lib/portal-scope";
 import { Icon } from "@bb/shared-ui/icon";
 import { PluginItemIcon } from "@/components/plugin/PluginIcon";
+import { PluginSlotMount } from "@/components/plugin/PluginSlotMount";
+import { useAppCommandHandler } from "@/components/commands/AppCommandProvider";
+import { useVoiceInput } from "@/hooks/useVoiceInput";
+import { transcribeVoiceInput } from "@/lib/api";
+import {
+  usePluginSlotKind,
+  type PluginSelectionMenuSlot,
+} from "@/lib/plugin-slots";
+import type {
+  ExperimentalSelectionMenuAction,
+  ExperimentalSelectionMenuProps,
+  ExperimentalSelectionMenuSurface,
+  ExperimentalSelectionMenuVoice,
+} from "@get-bb/plugin-sdk";
 import {
   firstClientRect,
   readSelectedMessageMarkdown,
@@ -29,6 +43,7 @@ const SELECTION_MENU_CONTENT_CLASS =
 
 export interface TimelineSelectionMenuProps {
   selection: MessageProseSelection | null;
+  surface: ExperimentalSelectionMenuSurface;
   onAddToChat?: (text: string) => void;
   actions?: readonly ThreadTimelineMessageAction[];
   onSendQuestion?: (quote: string, question: string) => Promise<void>;
@@ -213,6 +228,7 @@ function ActionButton({
 
 export function TimelineSelectionMenu({
   selection,
+  surface,
   onAddToChat,
   actions = [],
   onSendQuestion,
@@ -237,6 +253,44 @@ export function TimelineSelectionMenu({
     (action) =>
       action.pluginId === "side-chat" &&
       action.key.startsWith("side-chat/reply-in-side-chat/"),
+  );
+  const selectionMenuSlots = usePluginSlotKind("selectionMenus");
+  const pluginMenu = useMemo(() => {
+    let winner: PluginSelectionMenuSlot | null = null;
+    for (const slot of selectionMenuSlots) {
+      if (winner === null || slot.pluginId < winner.pluginId) winner = slot;
+    }
+    return winner;
+  }, [selectionMenuSlots]);
+  const transcriptListenersRef = useRef(
+    new Set<(transcript: string, delivery: "insert" | "send") => void>(),
+  );
+  const voice = useVoiceInput({
+    recordingKey: null,
+    onTranscribe: async ({ file, signal }) =>
+      (await transcribeVoiceInput(file, undefined, signal)).text,
+    onTranscript: (text, delivery) => {
+      for (const listener of transcriptListenersRef.current) {
+        listener(text, delivery);
+      }
+    },
+  });
+  useAppCommandHandler(
+    "composer.voice.toggle",
+    () => {
+      if (!voice.isProcessing && voice.isSupported) {
+        if (voice.isRecording) voice.stop("insert");
+        else void voice.start();
+      }
+      return true;
+    },
+    500,
+    true,
+    ({ target }) =>
+      pluginMenu !== null &&
+      canAskQuestion &&
+      target instanceof Node &&
+      content.current?.contains(target) === true,
   );
 
   useLayoutEffect(() => {
@@ -297,6 +351,7 @@ export function TimelineSelectionMenu({
 
   if (!selection) return null;
 
+  const quote = readSelectedMessageMarkdown() ?? selection.text;
   const buttons: SelectionMenuButton[] = [
     ...(onAddToChat && !canAskQuestion
       ? [
@@ -324,11 +379,117 @@ export function TimelineSelectionMenu({
       )
       .map(messageActionButton),
   ];
-  if (!canAskQuestion && buttons.length === 0) return null;
+  if (pluginMenu === null && !canAskQuestion && buttons.length === 0) {
+    return null;
+  }
   const finishQuestion = () => {
     window.getSelection()?.removeAllRanges();
     onDismiss();
   };
+  const menuActions: ExperimentalSelectionMenuAction[] = actions.map(
+    (action) => ({
+      id: action.key,
+      label: action.label,
+      icon: (
+        <PluginItemIcon
+          pluginId={action.pluginId}
+          icon={action.icon}
+          className={SELECTION_ICON_CLASS}
+        />
+      ),
+      disabled: action.disabled,
+      run: () => action.run("selection"),
+    }),
+  );
+  const menuCallbacks: ExperimentalSelectionMenuProps["callbacks"] = {
+    ...(questionSource !== null && onSendQuestion !== undefined
+      ? {
+          send: async (question: string) => {
+            await onSendQuestion(questionSource.quote, question);
+            finishQuestion();
+          },
+        }
+      : {}),
+    ...(questionSource !== null && onDraftQuestion !== undefined
+      ? {
+          addToDraft: (question: string) => {
+            onDraftQuestion(questionSource.quote, question);
+            finishQuestion();
+          },
+        }
+      : {}),
+    ...(questionSource !== null &&
+    sideChatAction !== undefined &&
+    onReplyInSideChat !== undefined
+      ? {
+          replyInSideChat: async (question: string) => {
+            await onReplyInSideChat(question);
+            finishQuestion();
+          },
+        }
+      : {}),
+    ...(onAddToChat !== undefined
+      ? {
+          addToChat: (text: string) => {
+            onAddToChat(text);
+            finishQuestion();
+          },
+        }
+      : {}),
+    dismiss: onDismiss,
+  };
+  const voiceBridge: ExperimentalSelectionMenuVoice | undefined =
+    pluginMenu !== null && canAskQuestion
+      ? {
+          isSupported: voice.isSupported,
+          isRecording: voice.isRecording,
+          isProcessing: voice.isProcessing,
+          isListening: voice.isListening,
+          microphoneWarning: voice.microphoneWarning,
+          start: () => {
+            void voice.start();
+          },
+          stop: () => {
+            voice.stop("insert");
+          },
+          cancel: () => {
+            voice.cancel();
+          },
+          onTranscript: (listener) => {
+            transcriptListenersRef.current.add(listener);
+            return () => {
+              transcriptListenersRef.current.delete(listener);
+            };
+          },
+        }
+      : undefined;
+  const PluginMenuComponent = pluginMenu?.component ?? null;
+  const builtInContents = (
+    <>
+      {questionSource !== null &&
+      onSendQuestion !== undefined &&
+      onDraftQuestion !== undefined ? (
+        <SelectionQuestion
+          onSend={(question) => onSendQuestion(questionSource.quote, question)}
+          onAddToDraft={(question) =>
+            onDraftQuestion(questionSource.quote, question)
+          }
+          onReplyInSideChat={
+            sideChatAction !== undefined ? onReplyInSideChat : undefined
+          }
+          onFinish={finishQuestion}
+        />
+      ) : null}
+      {buttons.map((action, index) => (
+        <div key={action.key} className="flex items-center">
+          {index > 0 ? (
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-border" />
+          ) : null}
+          <ActionButton action={action} onDismiss={onDismiss} />
+        </div>
+      ))}
+    </>
+  );
 
   return (
     <PopoverPrimitive.Root
@@ -342,9 +503,13 @@ export function TimelineSelectionMenu({
         <PopoverPrimitive.Content
           {...portalScopeProps}
           ref={content}
-          role={canAskQuestion ? "region" : "group"}
+          role={canAskQuestion || pluginMenu !== null ? "region" : "group"}
           aria-label={
-            canAskQuestion ? "Selection question" : "Selection actions"
+            pluginMenu !== null
+              ? "Selection menu"
+              : canAskQuestion
+                ? "Selection question"
+                : "Selection actions"
           }
           data-touch-selection-passthrough
           side={anchorSide}
@@ -352,7 +517,7 @@ export function TimelineSelectionMenu({
           sideOffset={6}
           collisionPadding={SELECTION_MENU_COLLISION_PADDING}
           collisionBoundary={collisionBoundary}
-          className={`${SELECTION_MENU_CONTENT_CLASS}${canAskQuestion ? " flex-col items-stretch p-1" : ""}`}
+          className={`${SELECTION_MENU_CONTENT_CLASS}${pluginMenu !== null ? " flex-col items-stretch" : canAskQuestion ? " flex-col items-stretch p-1" : ""}`}
           onFocusCapture={canAskQuestion ? onQuestionFocus : undefined}
           onPointerEnter={() => virtualAnchor.hold()}
           onPointerLeave={() => virtualAnchor.release()}
@@ -367,35 +532,29 @@ export function TimelineSelectionMenu({
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
-          {questionSource !== null &&
-          onSendQuestion !== undefined &&
-          onDraftQuestion !== undefined ? (
-            <SelectionQuestion
-              onSend={(question) =>
-                onSendQuestion(questionSource.quote, question)
-              }
-              onAddToDraft={(question) =>
-                onDraftQuestion(questionSource.quote, question)
-              }
-              onReplyInSideChat={
-                sideChatAction !== undefined
-                  ? onReplyInSideChat
-                  : undefined
-              }
-              onFinish={finishQuestion}
-            />
-          ) : null}
-          {buttons.map((action, index) => (
-            <div key={action.key} className="flex items-center">
-              {index > 0 ? (
-                <span
-                  aria-hidden="true"
-                  className="mx-0.5 h-4 w-px bg-border"
-                />
-              ) : null}
-              <ActionButton action={action} onDismiss={onDismiss} />
-            </div>
-          ))}
+          {pluginMenu === null || PluginMenuComponent === null ? (
+            builtInContents
+          ) : (
+            <PluginSlotMount
+              key={`${pluginMenu.pluginId}/${pluginMenu.id}/${pluginMenu.generation}`}
+              pluginId={pluginMenu.pluginId}
+              slotKind="selectionMenu"
+              slotId={pluginMenu.id}
+              crashFallback={builtInContents}
+            >
+              <PluginMenuComponent
+                selection={{
+                  text: selection.text,
+                  markdown: quote,
+                  anchorSide,
+                }}
+                surface={surface}
+                callbacks={menuCallbacks}
+                voice={voiceBridge}
+                actions={menuActions}
+              />
+            </PluginSlotMount>
+          )}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

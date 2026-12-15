@@ -570,6 +570,7 @@ export function usePierreLineSelectionActions({
       enabled ? (
         <TimelineSelectionMenu
           selection={activeSelection}
+          surface="gitDiff"
           onAddToChat={
             onSelectionAddToChat === undefined
               ? undefined

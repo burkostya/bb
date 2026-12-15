@@ -87,6 +87,7 @@ function setup({ mouseSelection = true, send = vi.fn(async () => {}) } = {}) {
         pluginId: "side-chat",
         icon: "SideChat",
         label: "Reply in side chat",
+        placement: "selection" as const,
         disabled: false,
         run: vi.fn(),
       },
@@ -95,7 +96,7 @@ function setup({ mouseSelection = true, send = vi.fn(async () => {}) } = {}) {
   const element = () => (
     <AppCommandProvider>
       <MainComposer />
-      <TimelineSelectionMenu {...props} />
+      <TimelineSelectionMenu surface="thread" {...props} />
     </AppCommandProvider>
   );
   const view = render(element());

@@ -263,6 +263,7 @@ export function SecondaryPanelSelectionActions({
       {isEnabled ? (
         <TimelineSelectionMenu
           selection={selection}
+          surface="secondaryPanel"
           onAddToChat={
             onSelectionAddToChat === undefined ? undefined : handleAddToChat
           }

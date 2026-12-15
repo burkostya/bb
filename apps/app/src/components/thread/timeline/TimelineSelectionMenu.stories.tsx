@@ -77,7 +77,11 @@ function AgentMessageWithMenu({
         </p>
       </div>
       {selection ? (
-        <TimelineSelectionMenu selection={selection} {...handlers} />
+        <TimelineSelectionMenu
+          surface="thread"
+          selection={selection}
+          {...handlers}
+        />
       ) : null}
     </div>
   );

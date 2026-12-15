@@ -1661,6 +1661,7 @@ export function ThreadTerminalView({
         </ContextMenuContent>
         <TimelineSelectionMenu
           selection={activeSelection}
+          surface="terminal"
           onAddToChat={
             onSelectionAddToChat === undefined
               ? undefined

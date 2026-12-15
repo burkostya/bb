@@ -2700,6 +2700,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
                     {hasSelectionActions ? (
                       <TimelineSelectionMenu
                         selection={activeSelection?.selection ?? null}
+                        surface="thread"
                         actions={selectionActions}
                         onSendQuestion={props.onSendSelectionQuestion}
                         onDraftQuestion={props.onDraftSelectionQuestion}

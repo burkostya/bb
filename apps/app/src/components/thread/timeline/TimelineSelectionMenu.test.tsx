@@ -48,6 +48,7 @@ describe("TimelineSelectionMenu", () => {
       <>
         <div data-testid="scroller" />
         <TimelineSelectionMenu
+          surface="thread"
           selection={makeSelection()}
           onAddToChat={onAddToChat}
           onDismiss={onDismiss}
@@ -68,6 +69,7 @@ describe("TimelineSelectionMenu", () => {
       <>
         <div data-testid="scroller" />
         <TimelineSelectionMenu
+          surface="thread"
           selection={makeSelection()}
           onAddToChat={vi.fn()}
           onDismiss={onDismiss}
@@ -87,6 +89,7 @@ describe("TimelineSelectionMenu", () => {
       <>
         <div data-testid="scroller" />
         <TimelineSelectionMenu
+          surface="thread"
           selection={makeSelection()}
           onAddToChat={vi.fn()}
           onDismiss={onDismiss}
@@ -117,6 +120,7 @@ describe("TimelineSelectionMenu", () => {
           >
             <div ref={setLayer} />
             <TimelineSelectionMenu
+              surface="thread"
               selection={makeSelection({ anchorPoint: release })}
               onAddToChat={vi.fn()}
               onDismiss={vi.fn()}
@@ -165,6 +169,7 @@ describe("TimelineSelectionMenu", () => {
     };
     const { rerender } = render(
       <TimelineSelectionMenu
+        surface="thread"
         selection={makeSelection({
           anchorPoint: { x: 60, y: 100 },
           anchorSide: "bottom",
@@ -178,6 +183,7 @@ describe("TimelineSelectionMenu", () => {
 
     rerender(
       <TimelineSelectionMenu
+        surface="thread"
         selection={makeSelection({
           rect: new DOMRect(10, 10, 100, 80),
           anchorPoint: { x: 60, y: 160 },
@@ -196,6 +202,7 @@ describe("TimelineSelectionMenu", () => {
     const onDismiss = vi.fn();
     render(
       <TimelineSelectionMenu
+        surface="thread"
         selection={makeSelection()}
         onAddToChat={onAddToChat}
         onDismiss={onDismiss}
@@ -229,6 +236,7 @@ describe("TimelineSelectionMenu", () => {
         <>
           <input ref={inputRef} aria-label="Chat composer" />
           <TimelineSelectionMenu
+            surface="thread"
             selection={selection}
             onAddToChat={() => setFocusRequest((request) => request + 1)}
             onDismiss={() => setSelection(null)}

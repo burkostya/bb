@@ -8,6 +8,7 @@ import type {
   ExperimentalTabRegistration,
   ComposerCustomization,
   ExperimentalAppOverlayRegistration,
+  ExperimentalSelectionMenuRegistration,
   InternalDoNotUseSetupGuideSectionRegistration,
   ExperimentalCodeFenceRendererRegistration,
   PluginDiffRendererRegistration,
@@ -80,6 +81,7 @@ export interface PluginRegistrationSet {
   homepageSections: readonly PluginHomepageSectionRegistration[];
   settingsSections: readonly PluginSettingsSectionRegistration[];
   appOverlays?: readonly ExperimentalAppOverlayRegistration[];
+  selectionMenus?: readonly ExperimentalSelectionMenuRegistration[];
   setupGuideSections?: readonly InternalDoNotUseSetupGuideSectionRegistration[];
   navPanels: readonly LegacyNavPanelRegistration[];
   tabs?: readonly ExperimentalTabRegistration[];
@@ -132,6 +134,8 @@ export interface PluginSettingsSectionSlot
   extends PluginSettingsSectionRegistration, PluginSlotBase {}
 export interface ExperimentalAppOverlaySlot
   extends ExperimentalAppOverlayRegistration, PluginSlotBase {}
+export interface PluginSelectionMenuSlot
+  extends ExperimentalSelectionMenuRegistration, PluginSlotBase {}
 export interface PluginSetupGuideSectionSlot
   extends InternalDoNotUseSetupGuideSectionRegistration, PluginSlotBase {}
 export interface PluginNavPanelSlot
@@ -225,6 +229,7 @@ export interface PluginSlotSnapshot {
   homepageSections: readonly PluginHomepageSectionSlot[];
   settingsSections: readonly PluginSettingsSectionSlot[];
   appOverlays: readonly ExperimentalAppOverlaySlot[];
+  selectionMenus: readonly PluginSelectionMenuSlot[];
   setupGuideSections: readonly PluginSetupGuideSectionSlot[];
   navPanels: readonly PluginNavPanelSlot[];
   tabs: readonly PluginTabSlot[];
@@ -267,6 +272,7 @@ export const EMPTY_PLUGIN_SLOT_SNAPSHOT: PluginSlotSnapshot = {
   homepageSections: [],
   settingsSections: [],
   appOverlays: [],
+  selectionMenus: [],
   setupGuideSections: [],
   navPanels: [],
   tabs: coreTabs,
@@ -317,6 +323,7 @@ const SLOT_KINDS: readonly SlotKind[] = [
   "homepageSections",
   "settingsSections",
   "appOverlays",
+  "selectionMenus",
   "setupGuideSections",
   "navPanels",
   "tabs",
@@ -446,6 +453,7 @@ function flattenRegistrations(
     homepageSections: stamp(set.homepageSections),
     settingsSections: stamp(set.settingsSections),
     appOverlays: stamp(set.appOverlays),
+    selectionMenus: stamp(set.selectionMenus),
     setupGuideSections: stamp(set.setupGuideSections),
     navPanels: stamp(set.navPanels),
     tabs: stamp(tabs),

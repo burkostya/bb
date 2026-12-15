@@ -98,6 +98,7 @@ describe("selection actions and app shortcuts", () => {
             <Command command={command} run={run} />
             <p>Selection regression fixture</p>
             <TimelineSelectionMenu
+              surface="thread"
               selection={
                 selected
                   ? {

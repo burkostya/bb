@@ -172,6 +172,7 @@ function mockVoice(state: PromptVoiceConfig["state"]) {
     isSupported: true,
     stream: null,
     failedRecordings: [],
+    levels: null,
     start: vi.fn(),
     stop: vi.fn(),
     send: vi.fn(),
