@@ -101,6 +101,19 @@ Slot props contracts (versioned, additive-only):
   directly or use the vendored responsive overlay primitives. A crash hides
   only that overlay. Use a content script instead for DOM enhancement that does
   not need React context. Experimental: see `docs/api_to_audit.md`.
+- `experimental_selectionMenu` → `{ id, component }`. Replaces the whole
+  selection popover (question form plus action row) with your component on
+  every selection surface. Core keeps the lifecycle: portal, virtual anchor,
+  collision padding, dismiss-on-scroll, quote capture and the voice toggle
+  command. Your component receives `selection` (`text`, `markdown`,
+  `anchorSide`), `surface` (`thread`, `gitDiff`, `secondaryPanel`,
+  `terminal`), `callbacks` (`send`, `addToDraft`, `replyInSideChat`,
+  `addToChat`, `dismiss`; undefined where the surface does not support them),
+  a `voice` bridge where the surface has a microphone, and the collected
+  message `actions`. Own the popover padding yourself; the built-in contents
+  are the fallback when no plugin registers or your component crashes. When
+  two plugins register, the lexically first `pluginId` wins. Experimental:
+  see `docs/api_to_audit.md`.
 - `navPanel` → `{ subPath: string, experimental_search?: string }` — owns the whole route at
   `/plugins/<pluginId>/<path>/*` and gets its own navigation rail destination. `subPath`
   is the route remainder after the panel root (`""` at the root) as it appears

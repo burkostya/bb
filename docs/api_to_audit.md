@@ -89,6 +89,28 @@ isolation and timeout behavior.
 
 Docs: backend-ui-lifecycle.md and backend-context.md.
 
+## Selection menu slot (SDK 0.6.325)
+
+`app.slots.experimental_selectionMenu` replaces the contents of the selection
+popover — the question form and the action-button row — with a plugin
+component on all four selection surfaces (thread timeline, git diff,
+secondary panel, terminal). Core keeps the fragile lifecycle: Radix
+Popover/portal, the virtual anchor, collision padding, dismiss-on-scroll,
+quote capture and the `composer.voice.toggle` command handling. The component
+receives the selection (`text`, `markdown`, `anchorSide`), the `surface`
+discriminator, the callbacks the surface supports (`send`, `addToDraft`,
+`replyInSideChat`, `addToChat`, `dismiss`), a `voice` bridge where the surface
+has a microphone, and the message actions core collected for the selection.
+The built-in contents stay the fallback: with no registration, or when the
+plugin component crashes, BB renders the built-in question form and row.
+When two plugins register, the lexically first `pluginId` wins, matching
+`experimental_icons`. The collector validates the registration (id pattern,
+unique id, component function). Audit before stabilizing: the tie-break
+policy, the voice bridge shape, per-surface callback availability, and the
+padding contract (a registered menu owns the popover padding).
+
+Docs: frontend-core-slots.md.
+
 ## Context plugins (SDK 0.6.313)
 
 `definePlugin` now covers all three preview entry lifetimes. The default
