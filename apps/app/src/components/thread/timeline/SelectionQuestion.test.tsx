@@ -189,11 +189,12 @@ describe("timeline selection question", () => {
     expect(voice.stop).not.toHaveBeenCalled();
     fireEvent.keyDown(textarea, { key: "F4" });
     expect(voice.stop).toHaveBeenCalledWith("insert");
-    act(() =>
-      vi
-        .mocked(useVoiceInput)
-        .mock.calls.at(-1)?.[0]
-        .onTranscript("world", "insert"),
+    act(
+      () =>
+        void vi
+          .mocked(useVoiceInput)
+          .mock.calls.at(-1)?.[0]
+          .onTranscript("world", "insert"),
     );
     expect((textarea as HTMLTextAreaElement).value).toBe("Hello world");
     expect(send).not.toHaveBeenCalled();

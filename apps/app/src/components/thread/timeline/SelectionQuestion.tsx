@@ -1,6 +1,8 @@
 import { useRef, useState, type KeyboardEvent } from "react";
+import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Button } from "@bb/shared-ui/button";
 import { Icon } from "@bb/shared-ui/icon";
+import { isNonImeKey } from "@bb/shared-ui/lib/ime-keyboard";
 import { Textarea } from "@bb/shared-ui/textarea";
 import {
   useAppCommandHandler,
@@ -76,14 +78,7 @@ export function SelectionQuestion({
     else if (form.current !== null) onFinish();
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (
-      event.key !== "Enter" ||
-      event.shiftKey ||
-      event.metaKey ||
-      event.nativeEvent.isComposing ||
-      event.nativeEvent.keyCode === 229
-    )
-      return;
+    if (!isNonImeKey(event, "Enter") || event.shiftKey || event.metaKey) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.repeat || (event.ctrlKey && event.altKey)) return;
@@ -116,15 +111,17 @@ export function SelectionQuestion({
             role="status"
             className="flex h-8 shrink-0 items-center gap-1 px-1.5 text-muted-foreground"
           >
-            <Icon
-              name={
+            <ActivityMotion
+              motion="spin"
+              active={voice.isProcessing}
+              icon={
                 voice.isProcessing
                   ? "Spinner"
                   : voice.isRecording
                     ? "Square"
                     : "Mic"
               }
-              className={voice.isProcessing ? "size-4 animate-spin" : "size-4"}
+              iconClassName="size-4"
               aria-hidden="true"
             />
             <span className="sr-only">{voiceLabel}</span>
