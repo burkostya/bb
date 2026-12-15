@@ -61,6 +61,11 @@ const rules = [
   ["scoped", "page-message", /ExperimentalPluginBrowserPage\.onMessage/u],
   [
     "scoped",
+    "voice-transcript",
+    /ExperimentalSelectionMenuVoice\.onTranscript/u,
+  ],
+  [
+    "scoped",
     "form-shortcuts",
     /ExperimentalQuestionFormHost\.register(?:Action|Choice)Handler/u,
   ],

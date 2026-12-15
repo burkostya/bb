@@ -4366,7 +4366,7 @@ export interface ExperimentalMessageActionSelectionInput<
      */
     markdown: string;
     /**
-     * @internal A draft question for the bundled side-chat action; see
+     * A draft question for the bundled side-chat action; see
      * docs/api_to_audit.md. Not a public plugin API.
      */
     internal_DO_NOT_USE_selectionQuestion?: string;

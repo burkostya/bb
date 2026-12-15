@@ -93,7 +93,12 @@ describe("SideChatPanel", () => {
         { threadId: "thr_src", environment: null, params },
         {
           composer: {
-            scope: { kind: "thread", threadId: "thr_fork" },
+            scope: {
+              kind: "thread",
+              threadId: "thr_fork",
+              projectId: "prj_src",
+              environmentId: null,
+            },
             text: "Unsent draft",
           },
         },
