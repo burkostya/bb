@@ -8,6 +8,13 @@ module.exports = ({ config }) => {
   }
   const isDev = variant === "dev";
   const trustUserCas = process.env.BB_MOBILE_ANDROID_TRUST_USER_CAS === "1";
+  const versionOverride = process.env.BB_MOBILE_VERSION;
+  if (
+    versionOverride !== undefined &&
+    !/^\d+\.\d+\.\d+$/.test(versionOverride)
+  ) {
+    throw new Error("BB_MOBILE_VERSION must be a plain semver version");
+  }
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON
     ? resolve(process.env.GOOGLE_SERVICES_JSON)
     : resolve(__dirname, "google-services.json");
@@ -22,6 +29,7 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
+    version: versionOverride ?? config.version,
     extra: { ...config.extra, bbMobileVariant: variant },
     ...(isDev
       ? {

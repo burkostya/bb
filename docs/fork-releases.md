@@ -32,7 +32,10 @@ and it does not publish to npm, Expo, or Google Play.
   (`app.getbb.mobile.dev`), alongside the upstream client. It runs without Metro
   and displays the UI served by the bb instance it connects to. It is not a
   Play Store build. Use `adb install -r bb-dev-android-arm64-v8a.apk` or sideload
-  it on an ARM64 Android device.
+  it on an ARM64 Android device. Its `versionName` matches the release
+  version: the workflow passes `BB_MOBILE_VERSION` (the desktop package
+  version) into the Expo config, so sideload trackers such as Obtainium do not
+  report a phantom update.
 
 ## Android private-CA connections
 
