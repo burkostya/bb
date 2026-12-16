@@ -28,6 +28,7 @@ import {
   queuedMessageSortingStrategy,
   resolveQueuedMessageDrag,
   snapGroupBoundaryDragTransform,
+  WIDE_TOUCH_VIEWPORT_QUERY,
 } from "./QueuedMessagesList";
 import type { QueuedMessagesListProps } from "./LazyQueuedMessagesList";
 import {
@@ -712,6 +713,38 @@ describe("QueuedMessagesList", () => {
     fireEvent.click(getByRole("button", { name: "Collapse queued messages" }));
     fireEvent.click(getByRole("button", { name: "Toggle queued messages" }));
     expect(firstActions.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("keeps the three-dot actions reachable on wide touch viewports", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === WIDE_TOUCH_VIEWPORT_QUERY,
+          media: query,
+          onchange: null,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    const { getByRole } = renderQueuedMessages([
+      makeQueuedMessage("q_one", "First queued message"),
+    ]);
+    expandQueue();
+    const actions = getByRole("button", {
+      name: "Queued message 1 actions",
+    });
+    expect(actions.className).not.toContain("md:hidden");
+    const actionsContainer = getByRole("button", {
+      name: "Send queued message 1 now",
+    }).parentElement;
+    expect(actionsContainer?.className).toContain("opacity-0");
+
+    fireEvent.click(actions);
+    expect(actionsContainer?.className).toContain("opacity-100");
+    expect(actionsContainer?.className).toContain("pointer-events-auto");
   });
 
   it.each([

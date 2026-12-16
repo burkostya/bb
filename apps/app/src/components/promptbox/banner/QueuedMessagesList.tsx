@@ -80,6 +80,7 @@ import type {
 import { Button } from "@bb/shared-ui/button";
 import { ActivityMotion } from "@bb/shared-ui/activity-motion";
 import { Icon } from "@bb/shared-ui/icon";
+import { useMediaQuery } from "@bb/shared-ui/hooks/use-media-query";
 import {
   PROMPT_STACK_CARD_HEADER_BUTTON_CLASS,
   PromptStackCard,
@@ -162,6 +163,7 @@ const WORKSPACE_ROW_HEIGHT = 40;
 const TYPEAHEAD_MENU_GAP = 8;
 const QUEUED_MESSAGE_ACTION_BUTTON_CLASS =
   "shrink-0 text-muted-foreground max-md:pointer-coarse:size-8 max-md:pointer-coarse:active:bg-state-hover";
+export const WIDE_TOUCH_VIEWPORT_QUERY = "(min-width: 768px) and (hover: none)";
 type QueueSurfaceMode = "collapsed" | "drawer" | "workspace";
 
 function getWorkspaceHeight({
@@ -850,6 +852,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
     () => countQueuedMessageAttachments(queuedMessage.content),
     [queuedMessage.content],
   );
+  const wideTouchViewport = useMediaQuery(WIDE_TOUCH_VIEWPORT_QUERY);
   const pluginDisplayName = usePluginDisplayName(
     queuedMessage.waitingOn?.kind === "plugin"
       ? queuedMessage.waitingOn.pluginId
@@ -940,8 +943,13 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                 className={cn(
                   "ml-auto inline-flex shrink-0 items-center gap-0.5 text-2xs text-subtle-foreground opacity-70 transition-opacity duration-[120ms] ease-out",
                   !isProcessing &&
-                    "max-md:mr-12 md:group-hover/dispatch-row:opacity-0 md:group-focus-within/dispatch-row:opacity-0",
-                  !isProcessing && mobileActionsExpanded && "max-md:opacity-0",
+                    cn(
+                      "max-md:mr-12 md:group-hover/dispatch-row:opacity-0 md:group-focus-within/dispatch-row:opacity-0",
+                      wideTouchViewport && "mr-12",
+                    ),
+                  !isProcessing &&
+                    mobileActionsExpanded &&
+                    cn("max-md:opacity-0", wideTouchViewport && "opacity-0"),
                 )}
                 role="img"
                 aria-label={
@@ -1015,7 +1023,10 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
                   PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
                   "pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md opacity-0 transition-opacity duration-[120ms] ease-out md:flex max-md:pointer-coarse:gap-2",
                   mobileActionsExpanded
-                    ? "flex max-md:pointer-events-auto max-md:opacity-100"
+                    ? cn(
+                        "flex max-md:pointer-events-auto max-md:opacity-100",
+                        wideTouchViewport && "pointer-events-auto opacity-100",
+                      )
                     : "max-md:hidden",
                   "group-hover/dispatch-row:pointer-events-auto group-hover/dispatch-row:opacity-100",
                   "group-focus-within/dispatch-row:pointer-events-auto group-focus-within/dispatch-row:opacity-100",
@@ -1126,10 +1137,11 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
               variant="ghost"
               className={cn(
                 PROMPT_STACK_ROW_ACTION_TAKEOVER_CLASS,
-                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out md:hidden max-md:pointer-coarse:active:bg-state-hover",
+                "pointer-events-none absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 text-muted-foreground opacity-0 transition-opacity duration-[120ms] ease-out max-md:pointer-coarse:active:bg-state-hover",
                 "group-hover/dispatch-row:pointer-events-auto group-hover/dispatch-row:opacity-100",
                 "group-focus-within/dispatch-row:pointer-events-auto group-focus-within/dispatch-row:opacity-100",
                 "[@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100",
+                !wideTouchViewport && "md:hidden",
                 compact ? "size-7" : "size-8",
                 "max-md:pointer-coarse:size-8",
                 mobileActionsExpanded && "hidden",
