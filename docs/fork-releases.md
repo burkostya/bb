@@ -1,29 +1,26 @@
 # Releases of the burkostya/bb fork
 
-Run **Release fork builds** on `main` from GitHub Actions, or use:
+Two independent GitHub Actions workflows build and publish one platform each
+from `main`. Every run builds its installer and publishes it as a GitHub
+prerelease in the same run:
+
+- **Release fork Android** — `fork-release-android.yml`, publishing the tag
+  `fork-v<desktop-version>-<commit-prefix>-android`.
+- **Release fork Linux** — `fork-release-linux.yml`, publishing the tag
+  `fork-v<desktop-version>-<commit-prefix>-linux`.
 
 ```sh
-gh workflow run fork-release.yml --repo burkostya/bb --ref main
+gh workflow run fork-release-android.yml --repo burkostya/bb --ref main
+gh workflow run fork-release-linux.yml --repo burkostya/bb --ref main
 ```
 
-Leave **verified_run_id** blank to build a Linux x86_64 AppImage and an Android
-ARM64 APK from the same commit. This does not publish a release. Download the
-`fork-android` artifact from the successful run and test it on a phone. After
-verification, run the workflow again with that run's ID:
+Each prerelease contains its installer and `SHA256SUMS`; the run also keeps the
+installer as an artifact for seven days. An ordinary push to `main` does not
+publish anything. The workflows do not require upstream deployment, app-store,
+or signing secrets, and they do not publish to npm, Expo, or Google Play.
 
-```sh
-gh run download BUILD_RUN_ID --repo burkostya/bb --name fork-android
-gh workflow run fork-release.yml --repo burkostya/bb --ref main \
-  -f verified_run_id=BUILD_RUN_ID
-```
-
-This publishes the same files without rebuilding them. The build run must
-match the current commit on `main`, and both artifacts must still be available
-(retained for seven days). The GitHub prerelease is named
-`fork-v<desktop-version>-<commit-prefix>` and includes both installers and
-`SHA256SUMS`. An ordinary push to `main` does not publish anything. The
-workflow does not require upstream deployment, app-store, or signing secrets,
-and it does not publish to npm, Expo, or Google Play.
+Obtainium users: exclude tags containing `-linux` from the source, so only
+`-android` prereleases are offered as app updates.
 
 - **Linux:** The AppImage is unsigned. Download updates manually from this
   fork's Releases page; the packaged desktop does not use the upstream updater.

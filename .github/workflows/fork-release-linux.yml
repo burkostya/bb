@@ -1,0 +1,98 @@
+name: Release fork Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: fork-release-linux-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22.19.0"
+  PNPM_VERSION: "12.26.0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  linux:
+    if: github.repository == 'burkostya/bb' && github.ref == 'refs/heads/main'
+    name: Build and publish the Linux x86_64 AppImage
+    # Match the upstream AppImage's glibc baseline.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Linux packaging and Electron runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++ make pkg-config python3 squashfs-tools xauth xvfb \
+            libasound2 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libfuse2 libgbm1 \
+            libgtk-3-0 libnotify4 libnss3 libxcomposite1 libxdamage1 libxfixes3 \
+            libxkbcommon0 libxrandr2 libxss1
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+          cache-prefix: fork-release-linux
+
+      - name: Test desktop packaging and update policy
+        run: pnpm exec turbo run test --filter=@bb/desktop -- desktop-update-provider.test.ts electron-builder-config.test.ts
+
+      - name: Build AppImage and check the packaged desktop
+        env:
+          BB_DESKTOP_MANUAL_UPDATES: "1"
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          pnpm exec turbo run desktop:build:linux --filter=@bb/desktop --output-logs=new-only
+          xvfb-run -a pnpm exec turbo run smoke:packaged --filter=@bb/desktop --output-logs=new-only
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          mkdir dist-release
+          install -m 755 "apps/desktop/release/bb-$version-x86_64.AppImage" dist-release/
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fork-linux
+          path: dist-release/*.AppImage
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Publish the fork Linux prerelease
+        working-directory: dist-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p 'require("../apps/desktop/package.json").version')
+          linux="bb-$version-x86_64.AppImage"
+          test -f "$linux"
+          tag="fork-v$version-${GITHUB_SHA:0:12}-linux"
+          sha256sum -- "$linux" > SHA256SUMS
+          printf '%s\n' \
+            "Built from commit $GITHUB_SHA by GitHub Actions." \
+            '' \
+            '- Linux x86_64: unsigned AppImage with manual updates.' \
+            '' \
+            "Build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" \
+            > release-notes.md
+          # If a previous attempt left a tag, it must name the exact source we built.
+          if tagged=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
+            test "$tagged" = "$GITHUB_SHA"
+          fi
+          gh release create "$tag" "$linux" SHA256SUMS \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "bb fork Linux $version (${GITHUB_SHA:0:12})" --notes-file release-notes.md

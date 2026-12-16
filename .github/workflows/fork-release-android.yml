@@ -1,0 +1,116 @@
+name: Release fork Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: fork-release-android-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: "22.19.0"
+  PNPM_VERSION: "12.26.0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  android:
+    if: github.repository == 'burkostya/bb' && github.ref == 'refs/heads/main'
+    name: Build and publish the Android ARM64 APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: write
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-workspace
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          pnpm-version: ${{ env.PNPM_VERSION }}
+          cache-prefix: fork-release-android
+          turbo-cache: "false"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Verify that the default Android build does not opt in
+        working-directory: apps/mobile
+        env:
+          BB_MOBILE_VARIANT: dev
+        run: |
+          pnpm exec expo prebuild --platform android --no-install --clean
+          manifest=android/app/src/main/AndroidManifest.xml
+          test -s "$manifest"
+          if grep -Fq 'android:networkSecurityConfig' "$manifest"; then
+            echo 'Unexpected custom network policy in the default Android manifest' >&2
+            exit 1
+          fi
+          test ! -e android/app/src/main/res/xml/bb_network_security_config.xml
+
+      - name: Build and verify the standalone bb dev APK
+        env:
+          BB_MOBILE_ANDROID_TRUST_USER_CAS: "1"
+        run: |
+          version=$(node -p 'require("./apps/desktop/package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          export BB_MOBILE_VERSION="$version"
+          pnpm mobile:apk:dev -- arm64-v8a
+          apk=apps/mobile/build-output/bb-dev.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          metadata=$("$tools/aapt" dump badging "$apk")
+          grep -Fq "package: name='app.getbb.mobile.dev'" <<< "$metadata"
+          grep -Fxq "native-code: 'arm64-v8a'" <<< "$metadata"
+          analyzer=$(find "$ANDROID_HOME/cmdline-tools" -path '*/bin/apkanalyzer' -type f | sort -V | tail -n 1)
+          test -x "$analyzer"
+          python3 apps/mobile/scripts/verify-android-user-ca.py "$apk" \
+            --aapt2 "$tools/aapt2" --apkanalyzer "$analyzer"
+          mkdir dist-release
+          cp "$apk" dist-release/bb-dev-android-arm64-v8a.apk
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fork-android
+          path: dist-release/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Publish the fork Android prerelease
+        working-directory: dist-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(node -p 'require("../apps/desktop/package.json").version')
+          tag="fork-v$version-${GITHUB_SHA:0:12}-android"
+          android=bb-dev-android-arm64-v8a.apk
+          sha256sum -- "$android" > SHA256SUMS
+          printf '%s\n' \
+            "Built from commit $GITHUB_SHA by GitHub Actions." \
+            '' \
+            '- Android ARM64: debug-signed bb dev APK, installable alongside the official app. The web UI comes from the server you connect to.' \
+            '- This Android build trusts system and user-installed CAs for all HTTPS connections in the app. No private CA is bundled. To connect to a private-CA server, install the CA certificate in Android first.' \
+            '' \
+            "Build: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID" \
+            > release-notes.md
+          # If a previous attempt left a tag, it must name the exact source we built.
+          if tagged=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha 2>/dev/null); then
+            test "$tagged" = "$GITHUB_SHA"
+          fi
+          gh release create "$tag" "$android" SHA256SUMS \
+            --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "bb fork Android $version (${GITHUB_SHA:0:12})" --notes-file release-notes.md
