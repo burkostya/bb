@@ -525,9 +525,11 @@ export function TimelineSelectionMenu({
           onOpenAutoFocus={(event) => {
             event.preventDefault();
             if (canAskQuestion && selection.mouseSelection) {
+              const saved = liveSelectionRange()?.cloneRange() ?? null;
               content.current
                 ?.querySelector("textarea")
                 ?.focus({ preventScroll: true });
+              if (saved !== null) window.getSelection()?.addRange(saved);
             }
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}

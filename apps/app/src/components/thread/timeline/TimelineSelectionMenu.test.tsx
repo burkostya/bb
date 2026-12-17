@@ -260,4 +260,41 @@ describe("TimelineSelectionMenu", () => {
       screen.getByRole("textbox", { name: "Chat composer" }),
     );
   });
+
+  it("keeps the document selection when the question textarea takes focus", async () => {
+    const { getByTestId } = render(
+      <>
+        <p data-testid="source">selected words here</p>
+        <TimelineSelectionMenu
+          surface="thread"
+          selection={makeSelection({ mouseSelection: true })}
+          onSendQuestion={async () => {}}
+          onDraftQuestion={() => {}}
+          onDismiss={() => {}}
+        />
+      </>,
+    );
+    const text = getByTestId("source").firstChild;
+    expect(text).not.toBeNull();
+    const range = document.createRange();
+    range.setStart(text!, 0);
+    range.setEnd(text!, 8);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+
+    const originalFocus = HTMLTextAreaElement.prototype.focus;
+    vi.spyOn(HTMLTextAreaElement.prototype, "focus").mockImplementation(
+      function (this: HTMLTextAreaElement) {
+        window.getSelection()?.collapseToStart();
+        return originalFocus.call(this);
+      },
+    );
+
+    await screen.findByRole("textbox", { name: "Ask about selection" });
+
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Ask about selection" }),
+    );
+    expect(window.getSelection()?.toString()).toBe("selected");
+  });
 });
