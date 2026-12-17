@@ -453,9 +453,11 @@ export interface ExperimentalSidebarNavigationActions {
   /**
    * Return to the thread list and the last thread or new thread screen the
    * user had open before visiting Settings, Plugins, Skills, or a plugin
-   * panel. Target `tab` instead opens the new thread screen in a browser
-   * tab, with the same user-gesture requirement as `activate`. Omitting
-   * `options` navigates in place.
+   * panel. Plugin panels may record their own selected thread in the shared
+   * per-tab memory; when they do, Home resumes that thread instead of the
+   * one Home last showed. Target `tab` instead opens the new thread screen
+   * in a browser tab, with the same user-gesture requirement as `activate`.
+   * Omitting `options` navigates in place.
    */
   goHome(options?: {
     target: Exclude<ExperimentalSidebarNavigationTarget, "split">;

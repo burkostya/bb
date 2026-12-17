@@ -40,6 +40,10 @@ import {
   getRootComposeRoutePath,
   SETTINGS_ROUTE_PATH,
 } from "@/lib/route-paths";
+import {
+  readSelectedThreadRoutePath,
+  rememberSelectedThreadRoutePath,
+} from "@/lib/selected-thread-memory";
 import type { PaneContent } from "@/lib/split-layout";
 import {
   NavigationBadgeSources,
@@ -256,7 +260,9 @@ export function SidebarNavigationModelProvider({
     isHomeActive ? currentRoutePath : getRootComposeRoutePath(),
   );
   useEffect(() => {
-    if (isHomeActive) homeRoutePathRef.current = currentRoutePath;
+    if (!isHomeActive) return;
+    homeRoutePathRef.current = currentRoutePath;
+    rememberSelectedThreadRoutePath(currentRoutePath);
   }, [currentRoutePath, isHomeActive]);
 
   const latest = useRef({
@@ -379,7 +385,8 @@ export function SidebarNavigationModelProvider({
           return;
         }
         if (current.isHomeActive) return;
-        void current.navigate(homeRoutePathRef.current);
+        const savedRoutePath = readSelectedThreadRoutePath();
+        void current.navigate(savedRoutePath ?? homeRoutePathRef.current);
       },
       setVisible(itemId, isVisible) {
         latest.current.arrangement.setVisible(itemId, isVisible);

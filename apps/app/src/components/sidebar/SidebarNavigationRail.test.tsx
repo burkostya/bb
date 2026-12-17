@@ -55,6 +55,10 @@ import {
   useSidebarNavigationCustomize,
 } from "./SidebarNavigationHost";
 import type { ResolvedSidebarNavigation } from "./sidebarNavigationProvider";
+import {
+  readSelectedThreadRoutePath,
+  rememberSelectedThreadRoutePath,
+} from "@/lib/selected-thread-memory";
 import { resetAllCrashedPluginSlotsForTest } from "@/components/plugin/PluginSlotMount";
 import { SidebarUpdatesBadge } from "./SidebarUpdatesBadge";
 import { NavRailSettingsButton } from "./NavRailSettingsButton";
@@ -354,6 +358,7 @@ beforeEach(async () => {
   resetPluginFrontendBootStateForTest();
   markPluginFrontendsSettled();
   window.localStorage.clear();
+  window.sessionStorage.clear();
   setPluginSlotRegistrations(
     "garden",
     registrationSet({
@@ -620,6 +625,23 @@ describe("Rail", () => {
 
     expect(open).not.toHaveBeenCalled();
     expect(pathname()).toBe(getRootComposeRoutePath());
+  });
+
+  it("remembers the selected thread per tab and returns Home to it after another destination selects one", () => {
+    renderRail(THREAD_PATH);
+    expect(readSelectedThreadRoutePath()).toBe(THREAD_PATH);
+
+    fireEvent.click(railButton("Settings"));
+    rememberSelectedThreadRoutePath(getThreadLocationPath({ threadId: "thr_two" }));
+
+    fireEvent.click(railButton("Home"));
+    expect(pathname()).toBe(getThreadLocationPath({ threadId: "thr_two" }));
+  });
+
+  it("keeps the remembered route in sync with home navigation", () => {
+    rememberSelectedThreadRoutePath(getThreadLocationPath({ threadId: "thr_one" }));
+    renderRail(getRootComposeRoutePath());
+    expect(readSelectedThreadRoutePath()).toBe(getRootComposeRoutePath());
   });
 
   it("returns Home to the last thread after settings navigation closes the compact sidebar", () => {
