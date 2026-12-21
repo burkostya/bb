@@ -1043,7 +1043,9 @@ function createFakePluginHostInternal(
   );
 
   // --- cli ---
-  const cliRecord: { registration: FakeCliRecord | null } = {
+  const cliRecord: {
+    registration: ReturnType<typeof normalizeCliRegistration> | null;
+  } = {
     registration: null,
   };
   const cli: PluginCli = {
@@ -2195,6 +2197,24 @@ function createFakePluginHostInternal(
       const registration = cliRecord.registration;
       if (!registration) {
         throw new Error(`plugin "${pluginId}" registers no CLI command`);
+      }
+      if (registration.requiresThreadExecution) {
+        const execution = ctx.experimental_threadExecution;
+        if (execution === undefined) {
+          return pluginCliFailureResult(
+            {
+              code: "plugin_cli_agent_required",
+              message: "Run this command from a verified BB agent thread.",
+            },
+            argv.includes("--json"),
+          );
+        }
+        ctx = {
+          experimental_threadExecution: execution,
+          threadId: execution.threadId,
+          projectId: execution.projectId,
+          ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
+        };
       }
       try {
         const result = await registration.run(argv, ctx);

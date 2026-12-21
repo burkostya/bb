@@ -220,6 +220,8 @@ export interface PluginCliSpec {
   commands: Record<string, PluginCliCommand>;
   /** Exit code for usage errors; defaults to 1. */
   usageErrorExitCode?: number;
+  /** See {@link PluginCliRegistration.experimental_requireThreadExecution}. */
+  experimental_requireThreadExecution?: true;
 }
 
 /**
@@ -1186,6 +1188,10 @@ export function defineCli(spec: PluginCliSpec): PluginCliRegistration {
     summary: spec.summary,
     commands,
     rendersHelp: true,
+    ...(spec.experimental_requireThreadExecution !== undefined && {
+      experimental_requireThreadExecution:
+        spec.experimental_requireThreadExecution,
+    }),
     async run(argv, ctx): Promise<PluginCliResult> {
       const wantsJson = wantsJsonOutput(argv);
       const asked = argv[0] === "help" ? argv.slice(1) : argv;

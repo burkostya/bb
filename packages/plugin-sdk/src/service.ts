@@ -250,6 +250,8 @@ export type ServiceCall =
       readonly signal: AbortSignal;
       readonly caller: ExperimentalPluginRpcHandlerContext["experimental_caller"];
       readonly user: ExperimentalPluginRpcHandlerContext["experimental_user"];
+      /** Require a BB-authenticated browser owner for the exact target thread. */
+      readonly requireBrowserOwnerForThread?: (threadId: string) => void;
     };
 
 type Handler<T extends Projected> = (
@@ -512,6 +514,10 @@ export function projectService(
         caller: context.experimental_caller,
         user: context.experimental_user,
         signal: context.experimental_signal,
+        ...(context.experimental_requireBrowserOwnerForThread && {
+          requireBrowserOwnerForThread:
+            context.experimental_requireBrowserOwnerForThread,
+        }),
       });
     return [
       name,

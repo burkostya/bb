@@ -28,6 +28,15 @@ bb.cli.register({
 });
 ```
 
+For commands that act on the caller's execution workspace, set
+`experimental_requireThreadExecution: true` on the registration or `defineCli`
+spec. Authenticate using `ctx.experimental_threadExecution`, not `cwd`,
+`threadId` or `projectId` hints. BB refuses calls without a verified agent
+and a ready assigned execution workspace before `run`. In `run`, refuse
+if the execution field is missing (older BB versions); use its `hostId` and
+`root` for host-scoped reads. The root is on the execution host, not on the
+plugin server. The opt-in applies to the whole registration.
+
 Prefer declaring the command instead of parsing `argv` by hand.
 `defineCli` builds the same registration from a spec and gives
 every command the behavior agents rely on: `--help` at every level with exit

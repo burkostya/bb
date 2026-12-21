@@ -3420,6 +3420,7 @@ export function normalizeCliRegistration(
   summary: string;
   commands: PluginCliCommandInfo[];
   rendersHelp: boolean;
+  requiresThreadExecution: boolean;
   run: PluginCliRegistration["run"];
 } {
   if (alreadyRegistered) {
@@ -3463,11 +3464,21 @@ export function normalizeCliRegistration(
       `cli command "${name}" must provide a run(argv, ctx) function`,
     );
   }
+  if (
+    registration.experimental_requireThreadExecution !== undefined &&
+    registration.experimental_requireThreadExecution !== true
+  ) {
+    throw new Error(
+      `cli command "${name}" must set experimental_requireThreadExecution to true or omit it`,
+    );
+  }
   return {
     name,
     summary: registration.summary,
     commands: validatedCommands,
     rendersHelp: registration.rendersHelp === true,
+    requiresThreadExecution:
+      registration.experimental_requireThreadExecution === true,
     run: registration.run.bind(registration),
   };
 }

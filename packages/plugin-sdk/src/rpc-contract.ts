@@ -305,6 +305,16 @@ export interface ExperimentalPluginRpcHandlerContext {
   readonly experimental_caller: ExperimentalPluginRpcCaller;
   readonly experimental_user: ExperimentalPluginRpcUser;
   /**
+   * Opt in before accessing browser-only data for this exact thread. Throws a
+   * typed RPC refusal unless BB authenticated a browser owner and that owner
+   * can read the thread. This is not a review-session check or a credential.
+   * Absent on older hosts and in test contexts without authentication;
+   * refuse if absent, and do not retain the guard beyond this RPC call.
+   */
+  readonly experimental_requireBrowserOwnerForThread?: (
+    threadId: string,
+  ) => void;
+  /**
    * Aborts when the caller stops waiting (its HTTP request disconnects) or
    * when this plugin instance is reloaded, disabled or removed. A disposing
    * instance's callers still waiting when the dispose drain ends are

@@ -1265,6 +1265,20 @@ retained-but-unused sizes so a UI can show reclaimable space without a dry
 run, and whether stale `.staging`, `.promoting`, and `.corrupt` directories
 left by crashes should be collected too.
 
+## Plugin thread request scopes
+
+`PluginCliRegistration.experimental_requireThreadExecution` opts a plugin CLI
+registration into core verification before dispatch. The authoritative
+`PluginCliContext.experimental_threadExecution` is an
+`ExperimentalPluginCliThreadExecution` for the calling agent's assigned ready
+workspace. Legacy CLI context is unchanged for other commands.
+
+`ExperimentalPluginRpcHandlerContext.experimental_requireBrowserOwnerForThread`
+(and `ServiceCall.requireBrowserOwnerForThread` for a projected Next service)
+checks the browser session and the exact target with BB's existing thread-read
+policy. It yields no credential and does not authorize plugin-owned sessions.
+See [scope examples and compatibility rules](plugin-thread-request-scope.md).
+
 ## RPC caller identity (`ExperimentalPluginRpcHandlerContext.experimental_caller`)
 
 Every `bb.rpc.register` handler receives a context whose `experimental_caller`

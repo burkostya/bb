@@ -259,6 +259,7 @@ interface PluginCliRegistrationRecord {
   summary: string;
   commands: PluginCliCommandInfo[];
   rendersHelp: boolean;
+  requiresThreadExecution: boolean;
   run: (
     argv: string[],
     ctx: PluginCliContext,

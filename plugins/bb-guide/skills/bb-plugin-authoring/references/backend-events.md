@@ -434,6 +434,15 @@ function IssuesButton() {
 Each handler's context names the calling plugin and the bb user the call acts
 for; see "Calling another plugin's RPC" in `backend-sdk.md`.
 
+For browser-only data tied to a thread, require and call
+`ctx.experimental_requireBrowserOwnerForThread(threadId)` with the validated
+input ID before reading that data. Refuse when the guard is missing (older
+BB versions). With a Next projected service, require a remote call and
+`call.requireBrowserOwnerForThread(threadId)`. This checks BB's browser-owner
+session and thread-read policy; the plugin still checks its own session,
+thread binding and expiry. App render context and `experimental_user` are not
+proof. Do not copy BB credentials to a plugin-owned origin.
+
 The wire envelope is `{ ok: true, result }` or `{ ok: false, error }`.
 Failures use stable codes: `invalid_json`, `invalid_input`, `handler_error`,
 `invalid_output`, `non_json_result`, and `unknown_method`; validation failures

@@ -127,6 +127,19 @@
     "entries": [["method bb.rpc.register", "ctx.provide"]]
   },
   {
+    "area": "Browser-owner thread scope",
+    "disposition": "expose",
+    "availability": "available",
+    "implementation": "adapter",
+    "tests": ["src/testing/__tests__/service.test.ts"],
+    "entries": [
+      [
+        "member .#ExperimentalPluginRpcHandlerContext.experimental_requireBrowserOwnerForThread",
+        "./next#ServiceCall"
+      ]
+    ]
+  },
+  {
     "area": "Stream invalidation",
     "disposition": "redesign",
     "availability": "partial",
@@ -1716,6 +1729,7 @@
       "type .#ExperimentalPluginBrowserPageWorld",
       "type .#ExperimentalPluginBrowserToolbarActionProps",
       "type .#ExperimentalPluginBrowserToolbarActionRegistration",
+      "type .#ExperimentalPluginCliThreadExecution",
       "type .#ExperimentalPluginFixedTabReference",
       "type .#ExperimentalPluginHttpCaller",
       "type .#ExperimentalPluginIconProps",

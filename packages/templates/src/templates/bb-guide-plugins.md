@@ -149,6 +149,9 @@ A plugin can register one top-level `bb` subcommand (for example
 collision, and `bb plugin list` then shows the `bb plugin run <id>` form.
 Inside agent threads the generated `plugin-commands` skill lists every
 available plugin command. Most plugin commands accept `--json` and `--help`.
+Commands that require verified thread execution only run from a BB agent
+thread with a ready assigned workspace. A thread or project flag cannot
+supply that authority.
 
 Bundled plugins
 

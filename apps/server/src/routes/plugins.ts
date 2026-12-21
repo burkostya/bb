@@ -45,7 +45,13 @@ import {
   isAuthenticatedAccess,
   UNAUTHENTICATED_MESSAGE,
 } from "../request-access.js";
-import { getGateOAuthScopes, getRequestUser } from "../request-context.js";
+import {
+  getGateOAuthScopes,
+  getRequestSource,
+  getRequestUser,
+} from "../request-context.js";
+import { isBrowserOwnerRequest } from "../services/plugins/plugin-request-scope.js";
+import { z } from "zod";
 import {
   hashedAssetCacheControl,
   pluginImageResponse,
@@ -249,11 +255,15 @@ function localRouteAuthProblem(
       };
 }
 
-function isStringArray(value: unknown): value is string[] {
-  return (
-    Array.isArray(value) && value.every((entry) => typeof entry === "string")
-  );
-}
+const pluginCliIdentifierHint = z
+  .union([z.string(), z.unknown().transform(() => null)])
+  .optional();
+const pluginCliRequestSchema = z.object({
+  argv: z.array(z.string()),
+  cwd: z.unknown().optional(),
+  threadId: pluginCliIdentifierHint,
+  projectId: pluginCliIdentifierHint,
+});
 
 function timingSafeEqualStrings(a: string, b: string): boolean {
   const bufferA = Buffer.from(a, "utf8");
@@ -581,31 +591,24 @@ export function registerPluginRoutes(
         authProblem.status,
       );
     }
-    const body = (await context.req.json().catch(() => null)) as {
-      argv?: unknown;
-      cwd?: unknown;
-      threadId?: unknown;
-      projectId?: unknown;
-    } | null;
-    const argv = body?.argv;
-    if (!isStringArray(argv)) {
+    const body = pluginCliRequestSchema.safeParse(
+      await context.req.json().catch(() => null),
+    );
+    if (!body.success) {
       return context.json(
         { ok: false, error: "expected { argv: string[] }" },
         400,
       );
     }
-    const ctx: {
-      cwd?: string;
-      threadId?: string;
-      projectId?: string;
-      signal?: AbortSignal;
-    } = {};
-    if (typeof body?.cwd === "string") ctx.cwd = body.cwd;
-    if (typeof body?.threadId === "string") ctx.threadId = body.threadId;
-    if (typeof body?.projectId === "string") ctx.projectId = body.projectId;
-    ctx.signal = context.req.raw.signal;
+    const { argv, cwd, threadId, projectId } = body.data;
     return pluginCliResponse(
-      plugins.runCliCommand(context.req.param("id"), argv, ctx),
+      plugins.runCliCommand(context.req.param("id"), argv, {
+        ...(typeof cwd === "string" && { cwd }),
+        ...(threadId !== undefined && { threadId }),
+        ...(projectId !== undefined && { projectId }),
+        source: getRequestSource(context),
+        signal: context.req.raw.signal,
+      }),
       PLUGIN_CLI_KEEPALIVE_MS,
     );
   });
@@ -1144,6 +1147,7 @@ export function registerPluginRoutes(
       callerResolution.caller,
       { id: getRequestUser(context) },
       context.req.raw.signal,
+      () => isBrowserOwnerRequest(context, deps.db),
     );
     if (!outcome.ok) {
       return context.json(

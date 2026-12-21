@@ -6,9 +6,11 @@ import {
   local,
   remote,
   testFactory,
+  type ServiceCall,
   type ServiceClient,
   type ServiceInstance,
 } from "../../next.js";
+import { projectService } from "../../service.js";
 import { createFakePluginHost } from "../index.js";
 import { loadPluginApp } from "../app.js";
 
@@ -79,6 +81,36 @@ it("projects only declared endpoints and preserves the RPC caller, aliases and w
   } finally {
     await harness.dispose();
   }
+});
+
+it("forwards the browser-owner guard only when the RPC host supplies it", () => {
+  const read = vi.fn((_input: unknown, call: ServiceCall) => {
+    if (call.kind !== "remote" || !call.requireBrowserOwnerForThread)
+      return false;
+    call.requireBrowserOwnerForThread("thr_selected");
+    return true;
+  });
+  const { publication } = projectService(notes, {
+    read,
+    copy: vi.fn(),
+    count: vi.fn(),
+  });
+  const handler = publication.handlers.getNote;
+  if (!handler) throw new Error("Missing projected RPC method");
+  const ctx = {
+    experimental_caller: { kind: "client" as const },
+    experimental_user: { id: "usr_owner" },
+    experimental_signal: new AbortController().signal,
+  };
+  expect(handler({ id: 1 }, ctx)).toBe(false);
+  const requireBrowser = vi.fn();
+  expect(
+    handler(
+      { id: 1 },
+      { ...ctx, experimental_requireBrowserOwnerForThread: requireBrowser },
+    ),
+  ).toBe(true);
+  expect(requireBrowser).toHaveBeenCalledExactlyOnceWith("thr_selected");
 });
 
 it("keeps required local edges distinct from explicit RPC, even for one service", async () => {

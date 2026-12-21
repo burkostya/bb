@@ -58,6 +58,7 @@ const EXPECTED_BACKEND_ROOT_TYPE_EXPORTS = [
   "PluginBbSdk",
   "PluginCli",
   "PluginCliCommandInfo",
+  "ExperimentalPluginCliThreadExecution",
   "PluginCliContext",
   "PluginCliExecutionResult",
   "PluginCliOutputLimitError",

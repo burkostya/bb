@@ -1206,7 +1206,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
         bullets: [
           "Run the same command from a terminal, a script, or an agent mid-task",
           "Get argument parsing, `--help`, and JSON errors from one declaration",
-          "Know which thread and project it was run from",
+          "Opt in to verified agent execution to use the thread's assigned environment, host and root instead of CLI hints",
         ],
         apiSymbols: [
           "PluginCli",
@@ -1218,6 +1218,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "PluginCliCommand",
           "PluginCliOption",
           "PluginCliContext",
+          "ExperimentalPluginCliThreadExecution",
           "PLUGIN_CLI_OUTPUT_MAX_BYTES",
         ],
         firstParty: [
@@ -1356,6 +1357,7 @@ export const SURFACE_GROUPS: SurfaceGroup[] = [
           "Optimistic updaters must be pure and replayable; generate IDs and timestamps before mutate",
           "RPC error codes may grow: switch on error.code with a fallback. Newer server codes become unknown_error with the original serverCode; transport_error and invalid_response cover client failures. CLI output preserves unknown codes",
           "Before a handler runs, the route fails with plugin_not_found (404), plugin_not_running (503), invalid_caller (403), forbidden_origin (403) or unsupported_media_type (415)",
+          "For browser-only data, require the caller to be an authenticated BB browser owner of the readable target thread: call ctx.experimental_requireBrowserOwnerForThread(threadId), or call.requireBrowserOwnerForThread(threadId) in a projected Next service. Refuse when the guard is absent; the plugin still checks its own session.",
           'An HTTP route with auth "local" and experimental_oauthScope also admits OAuth clients a gate let in with that scope; a client without it gets 403 before the handler runs',
         ],
         apiSymbols: [

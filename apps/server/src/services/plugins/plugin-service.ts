@@ -37,6 +37,7 @@ import {
   type PluginRpcError,
   type ExperimentalPluginRpcCaller,
   type ExperimentalPluginRpcUser,
+  experimental_PluginRpcRefusal,
 } from "@get-bb/plugin-sdk";
 import {
   enforcePluginCliOutputLimit,
@@ -107,7 +108,10 @@ import {
   type InstalledPluginRow,
   type PluginMarketplaceRow,
 } from "@bb/db";
-import { toHostRecord } from "../lib/entity-lookup.js";
+import { requirePublicThread, toHostRecord } from "../lib/entity-lookup.js";
+import { ApiError } from "../../errors.js";
+import type { RequestSource } from "../../request-context.js";
+import { verifiedCliThreadExecution } from "./plugin-request-scope.js";
 import {
   catalogEntryMetadata,
   isBundledMarketplaceEntry,
@@ -484,6 +488,7 @@ export interface PluginService {
     caller: ExperimentalPluginRpcCaller,
     user: ExperimentalPluginRpcUser,
     signal: AbortSignal | null,
+    isBrowserOwner?: () => boolean,
   ): Promise<
     { ok: true; result: JsonValue } | { ok: false; error: PluginRpcError }
   >;
@@ -495,7 +500,13 @@ export interface PluginService {
   runCliCommand(
     id: string,
     argv: string[],
-    ctx: PluginCliContext,
+    request: {
+      source?: RequestSource;
+      cwd?: string;
+      threadId?: string | null;
+      projectId?: string | null;
+      signal?: AbortSignal;
+    },
   ): Promise<PluginCliExecutionResult>;
   listSkillRootContributions(
     scope?: "all" | "agent-configuration",
@@ -2500,6 +2511,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       caller,
       user,
       signal,
+      isBrowserOwner,
     ) {
       const outcome = await invokeWrapped(
         owner,
@@ -2512,16 +2524,49 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             throwRpcBoundaryError,
           );
           let result: unknown;
+          let active = true;
           try {
             result = await handler.handler(parsedInput, {
               experimental_caller: caller,
               experimental_user: user,
               experimental_signal: invocationSignal,
+              experimental_requireBrowserOwnerForThread(threadId) {
+                if (
+                  !active ||
+                  invocationSignal.aborted ||
+                  caller.kind !== "client" ||
+                  !isBrowserOwner?.()
+                ) {
+                  throw new experimental_PluginRpcRefusal({
+                    code: "forbidden",
+                    message:
+                      "Sign in to BB in a browser as its owner to use this operation.",
+                  });
+                }
+                if (typeof threadId !== "string" || threadId.length === 0) {
+                  throw new experimental_PluginRpcRefusal({
+                    code: "invalid",
+                    message: "A thread ID is required.",
+                  });
+                }
+                try {
+                  requirePublicThread(deps.db, threadId);
+                } catch (error) {
+                  if (!(error instanceof ApiError) || error.status !== 404)
+                    throw error;
+                  throw new experimental_PluginRpcRefusal({
+                    code: "not_found",
+                    message: "Thread not found.",
+                  });
+                }
+              },
             });
           } catch (error) {
             const refusal = readPluginRpcRefusal(error);
             if (refusal === null) throw error;
             return { ok: false as const, error: refusal };
+          } finally {
+            active = false;
           }
           const parsedOutput = await validateRpcValue(
             handler.outputSchema,
@@ -2572,7 +2617,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
       return cliContributions();
     },
 
-    async runCliCommand(id, argv, ctx) {
+    async runCliCommand(id, argv, request) {
       const fail = (code: string, message: string) =>
         pluginCliFailureResult({ code, message }, argv.includes("--json"));
       const plugin = loaded.get(id);
@@ -2591,6 +2636,29 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
           "plugin_cli_not_registered",
           `plugin "${id}" registers no CLI command`,
         );
+      }
+      let ctx: PluginCliContext;
+      if (registration.requiresThreadExecution) {
+        const binding = verifiedCliThreadExecution(
+          deps.db,
+          request.source,
+          request,
+        );
+        if (!("execution" in binding))
+          return fail(binding.code, binding.message);
+        const { execution } = binding;
+        ctx = {
+          threadId: execution.threadId,
+          projectId: execution.projectId,
+          experimental_threadExecution: execution,
+        };
+      } else {
+        ctx = {};
+        if (typeof request.cwd === "string") ctx.cwd = request.cwd;
+        if (typeof request.threadId === "string")
+          ctx.threadId = request.threadId;
+        if (typeof request.projectId === "string")
+          ctx.projectId = request.projectId;
       }
       const outcome = await invokeWrapped(
         plugin,
@@ -2618,7 +2686,7 @@ export function createPluginService(deps: PluginServiceDeps): PluginService {
             argv.includes("--json"),
           );
         },
-        ctx.signal,
+        request.signal,
       );
       if (outcome.ok) return outcome.value;
       return fail(

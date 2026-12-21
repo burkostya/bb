@@ -1115,11 +1115,23 @@ export interface PluginCliCommandInfo {
   usage: string;
 }
 
-/** Context forwarded from the invoking CLI when known; all fields optional. */
+/** The server-assigned execution workspace of a verified agent caller. */
+export interface ExperimentalPluginCliThreadExecution {
+  readonly threadId: string;
+  readonly projectId: string;
+  readonly environmentId: string;
+  readonly hostId: string;
+  /** Absolute root on `hostId`, not on the plugin server or the CLI client. */
+  readonly root: string;
+}
+
+/** CLI context. The legacy fields are caller hints, not authority. */
 export interface PluginCliContext {
   cwd?: string;
   threadId?: string;
   projectId?: string;
+  /** Supplied only for registrations that require verified thread execution. */
+  readonly experimental_threadExecution?: ExperimentalPluginCliThreadExecution;
   /**
    * Aborted when the invoking CLI HTTP request disconnects or this plugin
    * instance is reloaded, disabled or removed.
@@ -1229,6 +1241,10 @@ export interface PluginCliRegistration {
    * arguments.
    */
   rendersHelp?: boolean;
+  /** Refuse calls (including forwarded help) without a verified agent thread
+   * and a ready assigned execution environment. Caller cwd is not forwarded.
+   * Check `ctx.experimental_threadExecution` to fail closed on older servers. */
+  experimental_requireThreadExecution?: true;
   run(
     argv: string[],
     ctx: PluginCliContext,
