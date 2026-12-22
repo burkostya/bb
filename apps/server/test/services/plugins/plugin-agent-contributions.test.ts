@@ -820,6 +820,13 @@ describe("plugin agent contributions reach thread runtime config", () => {
         recordValue: true,
       },
       {
+        name: "BB_THREAD_SERVER_URL",
+        value: { serverPath: "/" },
+        reason: "Scopes the bb CLI's thread credential to this server",
+        source: { core: "thread-token" },
+        recordValue: false,
+      },
+      {
         name: "BB_THREAD_TOKEN",
         value: harness.deps.threadTokens.issue(thread.id),
         reason: "Proves bb CLI calls from this agent come from this thread",

@@ -25,6 +25,55 @@ async function listen(server: Server): Promise<number> {
   return address.port;
 }
 
+it("does not forward plugin credentials or argv through a redirect or server override", async () => {
+  const redirected = vi.fn();
+  const sink = createServer((request, response) => {
+    redirected();
+    request.resume();
+    response.end();
+  });
+  const sinkUrl = `http://127.0.0.1:${await listen(sink)}`;
+  const received = vi.fn();
+  const origin = createServer((request, response) => {
+    received({
+      hasThreadProof: request.headers["x-bb-caller-thread-token"] !== undefined,
+      hasServerHeaders: request.headers["x-test-machine-auth"] !== undefined,
+    });
+    request.resume();
+    response.writeHead(307, { location: `${sinkUrl}/other` }).end();
+  });
+  try {
+    const baseUrl = `http://127.0.0.1:${await listen(origin)}`;
+    vi.stubEnv("BB_THREAD_SERVER_URL", `${baseUrl}/`);
+    vi.stubEnv("BB_THREAD_ID", "thr_synthetic");
+    vi.stubEnv("BB_THREAD_TOKEN", "synthetic-thread-proof");
+    vi.stubEnv(
+      "BB_SERVER_HEADERS",
+      JSON.stringify({ "x-test-machine-auth": "synthetic-machine-proof" }),
+    );
+    await expect(
+      runPluginCliCommand(baseUrl, "fixture", ["inspect"]),
+    ).rejects.toThrow();
+    expect(received).toHaveBeenCalledExactlyOnceWith({
+      hasThreadProof: true,
+      hasServerHeaders: true,
+    });
+    await expect(
+      runPluginCliCommand(sinkUrl, "fixture", ["inspect"]),
+    ).rejects.toThrow("Remove the BB_SERVER_URL override");
+    expect(redirected).not.toHaveBeenCalled();
+  } finally {
+    origin.closeAllConnections();
+    sink.closeAllConnections();
+    await Promise.all(
+      [origin, sink].map(
+        (server) =>
+          new Promise<void>((resolve) => server.close(() => resolve())),
+      ),
+    );
+  }
+});
+
 it.each([
   {
     name: "Node's environment proxy is on",

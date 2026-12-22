@@ -1,3 +1,4 @@
+import { execFile } from "node:child_process";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -107,6 +108,41 @@ describe("opt-in plugin request scopes", () => {
     });
   }
 
+  function runCli(args: string[], context: NodeJS.ProcessEnv) {
+    return new Promise<{ exitCode: number; stdout: string; stderr: string }>(
+      (resolve) => {
+        execFile(
+          process.execPath,
+          ["--conditions=source", "--import", "tsx", "src/index.ts", ...args],
+          {
+            cwd: fileURLToPath(new URL("../../../../cli/", import.meta.url)),
+            env: {
+              ...process.env,
+              BB_CLI: undefined,
+              BB_CLI_REEXEC: "1",
+              BB_DATA_DIR: server.config.dataDir,
+              BB_SERVER_HEADERS: undefined,
+              BB_SERVER_URL: server.baseUrl,
+              ...context,
+            },
+            timeout: 15_000,
+          },
+          (error, stdout, stderr) =>
+            resolve({
+              exitCode:
+                error === null
+                  ? 0
+                  : typeof error.code === "number"
+                    ? error.code
+                    : -1,
+              stdout,
+              stderr,
+            }),
+        );
+      },
+    );
+  }
+
   function agentHeaders(threadId: string) {
     return {
       authorization: server.localAuthorization,
@@ -191,20 +227,15 @@ describe("opt-in plugin request scopes", () => {
         },
       }),
     );
-    const headers = agentHeaders(thread.id);
-    const matching = {
-      threadId: thread.id,
-      projectId: project.id,
-      cwd: "/not/the/execution/root",
+    const agentContext = {
+      BB_THREAD_ID: thread.id,
+      BB_PROJECT_ID: project.id,
+      BB_THREAD_SERVER_URL: `${server.baseUrl}/`,
+      BB_THREAD_TOKEN: server.deps.threadTokens.issue(thread.id),
     };
-    const positive = await post(
-      "plugins/scope/cli",
-      { argv: ["open"], ...matching },
-      headers,
-    );
-    expect(await positive.json()).toEqual({
+    expect(await runCli(["scope", "open"], agentContext)).toEqual({
       exitCode: 0,
-      stdout: "# Fixture",
+      stdout: "# Fixture\n",
       stderr: "",
     });
     expect(ran).toHaveBeenCalledExactlyOnceWith({
@@ -227,7 +258,33 @@ describe("opt-in plugin request scopes", () => {
     });
     ran.mockClear();
     hostRead.mockClear();
+    const unbound = await runCli(["plugin", "run", "scope", "open", "--json"], {
+      ...agentContext,
+      BB_THREAD_SERVER_URL: undefined,
+    });
+    expect(unbound.exitCode).toBe(1);
+    expect(JSON.parse(unbound.stdout)).toMatchObject({
+      ok: false,
+      error: { code: "plugin_cli_agent_required" },
+    });
+    api("other").cli.register({
+      name: "legacy-scope",
+      summary: "Unrestricted fixture",
+      run: (_argv, ctx) => ({
+        exitCode: 0,
+        stdout: ctx.threadId ?? "",
+      }),
+    });
+    expect(
+      await runCli(["plugin", "run", "other"], {
+        ...agentContext,
+        BB_THREAD_SERVER_URL: undefined,
+        BB_THREAD_TOKEN: undefined,
+      }),
+    ).toEqual({ exitCode: 0, stdout: `${thread.id}\n`, stderr: "" });
 
+    const headers = agentHeaders(thread.id);
+    const matching = { threadId: thread.id, projectId: project.id };
     const hostless = seedThread(server.deps, { projectId: project.id });
     for (const environmentId of [environment.id, other.environment.id]) {
       linkThreadEnvironment(server.db, {
@@ -327,7 +384,7 @@ describe("opt-in plugin request scopes", () => {
     });
     expect(ran).not.toHaveBeenCalled();
     expect(hostRead).not.toHaveBeenCalled();
-  });
+  }, 30_000);
 
   it("requires a browser owner for the exact target before checking the plugin's review session", async () => {
     const { thread } = seedThreadFixture(server);

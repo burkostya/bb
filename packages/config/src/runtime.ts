@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
+import {
+  THREAD_SERVER_URL_ENV_NAME,
+  THREAD_TOKEN_ENV_NAME,
+} from "./app-surface.js";
 
 export type BbRuntimeMode = "dev" | "prod";
 
@@ -96,7 +100,8 @@ const THREAD_CONTEXT_ENV_KEYS: readonly string[] = [
   "BB_ENVIRONMENT_ID",
   "BB_THREAD_ID",
   "BB_THREAD_STORAGE",
-  "BB_THREAD_TOKEN",
+  THREAD_TOKEN_ENV_NAME,
+  THREAD_SERVER_URL_ENV_NAME,
 ];
 
 const MANAGED_WORKTREE_DIR_NAME = "worktrees";

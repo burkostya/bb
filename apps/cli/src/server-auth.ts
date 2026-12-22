@@ -48,6 +48,7 @@ async function renewDeviceToken(
   const url = `${serverUrl}/api/v1/access/token`;
   const response = await fetch(url, {
     method: "POST",
+    redirect: "error",
     headers: {
       authorization: `DPoP ${credential.accessToken}`,
       dpop: await createDpopProof({

@@ -7,6 +7,7 @@ import {
   CALLER_THREAD_HEADER_NAME,
   CALLER_THREAD_TOKEN_HEADER_NAME,
   CLI_REQUEST_HEADER_NAME,
+  THREAD_SERVER_URL_ENV_NAME,
   THREAD_TOKEN_ENV_NAME,
 } from "@bb/config/app-surface";
 import { loadCliServerHeaders } from "@bb/config/cli";
@@ -45,23 +46,52 @@ function isReplayableBody(body: RequestInit["body"]): boolean {
   );
 }
 
+function httpOrigin(url: string): string | null {
+  if (!URL.canParse(url)) return null;
+  const parsed = new URL(url);
+  return parsed.protocol === "http:" || parsed.protocol === "https:"
+    ? parsed.origin
+    : null;
+}
+
 export async function cliFetch(
   input: RequestInfo | URL,
   init?: CliRequestInit,
 ): Promise<Response> {
+  const url = requestUrl(input);
+  const threadServer = process.env[THREAD_SERVER_URL_ENV_NAME];
+  if (threadServer !== undefined) {
+    const origin = httpOrigin(threadServer);
+    if (origin === null || origin !== httpOrigin(url)) {
+      throw new Error(
+        "This agent CLI can only contact its own BB server. Remove the BB_SERVER_URL override.",
+      );
+    }
+  }
   const headers = new Headers(loadCliServerHeaders());
   new Headers(init?.headers).forEach((value, name) => {
     headers.set(name, value);
   });
-  const url = requestUrl(input);
+  headers.set(CLI_REQUEST_HEADER_NAME, "1");
+  headers.delete(CALLER_THREAD_HEADER_NAME);
+  headers.delete(CALLER_THREAD_TOKEN_HEADER_NAME);
+  const callerThreadId = resolveContextThreadId();
+  if (callerThreadId !== undefined) {
+    headers.set(CALLER_THREAD_HEADER_NAME, callerThreadId);
+    const token = process.env[THREAD_TOKEN_ENV_NAME];
+    if (threadServer !== undefined && token) {
+      headers.set(CALLER_THREAD_TOKEN_HEADER_NAME, token);
+    }
+  }
+  const request = { ...init, redirect: "error" as const };
   const auth: ServerAuthorization = headers.has("authorization")
     ? { kind: "none" }
     : resolveServerAuthorization(url);
   if (auth.kind === "local") {
     headers.set("authorization", auth.authorization);
-    return fetch(input, { ...init, headers });
+    return fetch(input, { ...request, headers });
   }
-  if (auth.kind === "none") return fetch(input, { ...init, headers });
+  if (auth.kind === "none") return fetch(input, { ...request, headers });
   const method = requestMethod(input, init);
   const send = async (forceRenew: boolean): Promise<Response> => {
     const credential = await freshDeviceCredential(auth, { forceRenew });
@@ -71,7 +101,7 @@ export async function cliFetch(
     )) {
       signed.set(name, value);
     }
-    return fetch(input, { ...init, headers: signed });
+    return fetch(input, { ...request, headers: signed });
   };
   const response = await send(false);
   if (
@@ -85,21 +115,10 @@ export async function cliFetch(
 
 function cliSdkFetch(timeoutMs: number | undefined): typeof cliFetch {
   return (input, init) => {
-    const headers = new Headers(init?.headers);
-    headers.set(CLI_REQUEST_HEADER_NAME, "1");
-    const callerThreadId = resolveContextThreadId();
-    if (callerThreadId !== undefined) {
-      headers.set(CALLER_THREAD_HEADER_NAME, callerThreadId);
-      const threadToken = process.env[THREAD_TOKEN_ENV_NAME];
-      if (threadToken) {
-        headers.set(CALLER_THREAD_TOKEN_HEADER_NAME, threadToken);
-      }
-    }
-    if (timeoutMs === undefined) return cliFetch(input, { ...init, headers });
+    if (timeoutMs === undefined) return cliFetch(input, init);
     const timeoutSignal = AbortSignal.timeout(timeoutMs);
     return cliFetch(input, {
       ...init,
-      headers,
       signal: init?.signal
         ? AbortSignal.any([init.signal, timeoutSignal])
         : timeoutSignal,

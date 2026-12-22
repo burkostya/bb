@@ -2,7 +2,10 @@ import {
   resolveHostEnvironment,
   mergeHostAndProviderEnvironment,
 } from "../hosts/host-environment.js";
-import { THREAD_TOKEN_ENV_NAME } from "@bb/config/app-surface";
+import {
+  THREAD_SERVER_URL_ENV_NAME,
+  THREAD_TOKEN_ENV_NAME,
+} from "@bb/config/app-surface";
 import { getEnvironment, getHost, getProject } from "@bb/db";
 import { PLUGIN_DYNAMIC_INSTRUCTIONS_MAX_CHARS } from "@get-bb/plugin-sdk/internal/host-policy";
 import type {
@@ -359,6 +362,13 @@ export async function resolveThreadRuntimeCommandConfig(
       }),
     ),
     [
+      {
+        name: THREAD_SERVER_URL_ENV_NAME,
+        value: { serverPath: "/" },
+        source: { core: "thread-token" },
+        reason: "Scopes the bb CLI's thread credential to this server",
+        recordValue: false,
+      },
       {
         name: THREAD_TOKEN_ENV_NAME,
         value: deps.threadTokens.issue(args.thread.id),

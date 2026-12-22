@@ -13,7 +13,11 @@ execution environment in that thread's project. Other linked workspaces,
 project defaults, and the CLI's cwd are not alternatives. If the CLI includes
 thread or project hints, they must match. Cwd is not forwarded. A normal
 terminal invocation, including one with hand-supplied thread flags, cannot
-provide this binding.
+provide this binding. The CLI uses the server address supplied by the agent
+runtime to scope its thread proof; `BB_SERVER_URL` cannot retarget an agent
+call to a different origin, and the CLI does not follow redirects. After an
+upgrade, restart agent sessions that were started before BB supplied this
+binding. Do not copy thread credentials or set the binding by hand.
 
 ```ts
 bb.cli.register({
