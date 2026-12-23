@@ -307,6 +307,7 @@ function mockWindowSelection({ node, text }: { node: Node; text: string }) {
       length: 1,
       item: (index: number) => (index === 0 ? rect : null),
     }),
+    cloneRange: () => range,
   } as unknown as Range;
   vi.spyOn(window, "getSelection").mockReturnValue({
     anchorNode: node,
@@ -1600,72 +1601,90 @@ describe("ThreadTimelineRows actions", () => {
     ]);
   });
 
-  it("shows a selection-only action in the selection menu after bb's Add to chat, with the selection's Markdown", async () => {
-    const run = vi.fn();
-    const selectionItem = vi.fn(
-      (_input: ExperimentalMessageActionSelectionInput<unknown>) => ({
-        label: "Quote selection",
-        run,
-      }),
-    );
-    const composer = testComposer("thr_main");
-    setPluginSlotRegistrations(
-      "demo",
-      messageActionRegistrationSet([
-        {
-          id: "quote",
-          title: "Quote",
-          experimental_selectionItem: selectionItem,
+  it.each([false, true])(
+    "keeps plugin selection actions with Markdown when the question form is enabled: %s",
+    async (canAskQuestion) => {
+      const run = vi.fn();
+      const selectionItem = vi.fn(
+        (_input: ExperimentalMessageActionSelectionInput<unknown>) => ({
+          label: "Quote selection",
+          run,
+        }),
+      );
+      const composer = testComposer("thr_main");
+      setPluginSlotRegistrations(
+        "demo",
+        messageActionRegistrationSet([
+          {
+            id: "addSelectionToChat",
+            title: "Quote",
+            experimental_selectionItem: selectionItem,
+          },
+        ]),
+      );
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation(
+        (callback) => {
+          callback(performance.now());
+          return 1;
         },
-      ]),
-    );
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      callback(performance.now());
-      return 1;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    renderWithRouter(
-      <PluginComposerHostProvider value={composer.host}>
-        <ThreadTimelineRows
-          threadId="thr_main"
-          timelineRows={[
-            conversationRow({
-              threadId: "thr_main",
-              id: "selectable_row",
-              role: "assistant",
-              text: "Select part of this answer.",
-            }),
-          ]}
-          threadRuntimeDisplayStatus="idle"
-        />
-      </PluginComposerHostProvider>,
-    );
-    expect(
-      screen.queryByRole("button", { name: "Quote selection" }),
-    ).toBeNull();
-    const textNode = screen.getByText("Select part of this answer.").firstChild;
-    mockWindowSelection({ node: textNode!, text: "part of this answer" });
-    fireEvent(document, new Event("selectionchange"));
-    const quote = await screen.findByRole("button", {
-      name: "Quote selection",
-    });
-    const menuLabels = [
-      ...quote.parentElement!.parentElement!.querySelectorAll("button"),
-    ].map((button) => button.textContent);
-    expect(menuLabels).toEqual(["Add to chat", "Quote selection"]);
-    fireEvent.click(quote);
-    expect(run).toHaveBeenCalledWith({
-      invokedFrom: "selection",
-      confirm: expect.any(Function),
-    });
-    expect(selectionItem.mock.lastCall![0]).toMatchObject({
-      message: { id: "selectable_row" },
-      selection: {
-        text: "part of this answer",
-        markdown: "part of this answer",
-      },
-    });
-  });
+      );
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+      renderWithRouter(
+        <PluginComposerHostProvider value={composer.host}>
+          <ThreadTimelineRows
+            threadId="thr_main"
+            timelineRows={[
+              conversationRow({
+                threadId: "thr_main",
+                id: "selectable_row",
+                role: "assistant",
+                text: "Select part of this answer.",
+              }),
+            ]}
+            onSendSelectionQuestion={
+              canAskQuestion ? vi.fn(async () => {}) : undefined
+            }
+            onDraftSelectionQuestion={canAskQuestion ? vi.fn() : undefined}
+            threadRuntimeDisplayStatus="idle"
+          />
+        </PluginComposerHostProvider>,
+      );
+      expect(
+        screen.queryByRole("button", { name: "Quote selection" }),
+      ).toBeNull();
+      const textNode = screen.getByText(
+        "Select part of this answer.",
+      ).firstChild;
+      mockWindowSelection({ node: textNode!, text: "part of this answer" });
+      fireEvent(document, new Event("selectionchange"));
+      const quote = await screen.findByRole("button", {
+        name: "Quote selection",
+      });
+      const menuLabels = [
+        ...quote.parentElement!.parentElement!.querySelectorAll("button"),
+      ].map((button) => button.textContent);
+      expect(menuLabels).toEqual(
+        canAskQuestion
+          ? ["", "Add to draft", "Quote selection"]
+          : ["Add to chat", "Quote selection"],
+      );
+      expect(
+        screen.queryByRole("textbox", { name: "Ask about selection" }) !== null,
+      ).toBe(canAskQuestion);
+      fireEvent.click(quote);
+      expect(run).toHaveBeenCalledWith({
+        invokedFrom: "selection",
+        confirm: expect.any(Function),
+      });
+      expect(selectionItem.mock.lastCall![0]).toMatchObject({
+        message: { id: "selectable_row" },
+        selection: {
+          text: "part of this answer",
+          markdown: "part of this answer",
+        },
+      });
+    },
+  );
 
   it("evaluates items with the data useData collects for the timeline's thread", async () => {
     let pinned = "first";

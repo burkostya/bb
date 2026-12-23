@@ -261,18 +261,9 @@ describe("TimelineSelectionMenu", () => {
     );
   });
 
-  it("keeps the document selection when the question textarea takes focus", async () => {
+  it("does not reinstall the document range over the focused question textarea", async () => {
     const { getByTestId } = render(
-      <>
-        <p data-testid="source">selected words here</p>
-        <TimelineSelectionMenu
-          surface="thread"
-          selection={makeSelection({ mouseSelection: true })}
-          onSendQuestion={async () => {}}
-          onDraftQuestion={() => {}}
-          onDismiss={() => {}}
-        />
-      </>,
+      <p data-testid="source">selected words here</p>,
     );
     const text = getByTestId("source").firstChild;
     expect(text).not.toBeNull();
@@ -290,11 +281,23 @@ describe("TimelineSelectionMenu", () => {
       },
     );
 
+    render(
+      <TimelineSelectionMenu
+        surface="thread"
+        selection={makeSelection({
+          mouseSelection: true,
+          range: range.cloneRange(),
+        })}
+        onSendQuestion={async () => {}}
+        onDraftQuestion={() => {}}
+        onDismiss={() => {}}
+      />,
+    );
     await screen.findByRole("textbox", { name: "Ask about selection" });
 
     expect(document.activeElement).toBe(
       screen.getByRole("textbox", { name: "Ask about selection" }),
     );
-    expect(window.getSelection()?.toString()).toBe("selected");
+    expect(window.getSelection()?.toString()).toBe("");
   });
 });

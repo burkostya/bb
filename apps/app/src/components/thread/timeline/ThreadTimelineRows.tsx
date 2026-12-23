@@ -12,10 +12,11 @@ import {
 import type { ComponentProps, CSSProperties } from "react";
 import { useComposedRefs } from "@radix-ui/react-compose-refs";
 import { TimelineImageGallery } from "./TimelineImageGallery";
-import type {
-  ActiveTurnDisplay,
-  PromptInput,
-  ThreadRuntimeDisplayStatus,
+import {
+  CORE_PLUGIN_ID,
+  type ActiveTurnDisplay,
+  type PromptInput,
+  type ThreadRuntimeDisplayStatus,
 } from "@bb/domain";
 import type {
   TimelineParentChange,
@@ -2465,8 +2466,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     props.threadId ?? props.timelineRows[0]?.threadId;
   const [activeSelection, setActiveSelection] = useState<{
     rowId: string;
-    selection: MessageProseSelection;
-    markdown: string;
+    selection: MessageProseSelection & { markdown: string };
     target: MessageActionTarget;
   } | null>(null);
   const reportProseSelection = useMemo<
@@ -2480,28 +2480,31 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
     () =>
       hasSelectionActions
         ? (rowId, selection, target) => {
-            if (keepQuestionSelection.current && selection === null) return;
-            setActiveSelection((current) => {
-              if (selection !== null) {
-                if (
-                  current !== null &&
-                  current.rowId === rowId &&
-                  current.selection.text === selection.text &&
-                  current.selection.rect.x === selection.rect.x &&
-                  current.selection.rect.y === selection.rect.y &&
-                  (!selection.mouseSelection ||
-                    current.selection.mouseSelection === true)
-                )
-                  return current;
-                return {
-                  rowId,
-                  selection,
-                  markdown: readSelectedMessageMarkdown() ?? selection.text,
-                  target,
-                };
+            if (selection === null) {
+              if (!keepQuestionSelection.current) {
+                setActiveSelection((current) =>
+                  current?.rowId === rowId ? null : current,
+                );
               }
-              return current?.rowId === rowId ? null : current;
-            });
+              return;
+            }
+            const live = window.getSelection();
+            const snapshot = {
+              ...selection,
+              markdown: readSelectedMessageMarkdown() ?? selection.text,
+              ...(live !== null && live.rangeCount > 0 && !live.isCollapsed
+                ? { range: live.getRangeAt(0).cloneRange() }
+                : {}),
+            };
+            setActiveSelection((current) =>
+              current?.rowId === rowId &&
+              current.selection.text === snapshot.text &&
+              current.selection.rect.x === snapshot.rect.x &&
+              current.selection.rect.y === snapshot.rect.y &&
+              (!snapshot.mouseSelection || current.selection.mouseSelection)
+                ? current
+                : { rowId, selection: snapshot, target },
+            );
           }
         : undefined,
     [hasSelectionActions],
@@ -2575,18 +2578,25 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
       return [];
     }
     return buildMessageActions({
-      slots: messageActionSlots,
+      slots: canAskSelectionQuestion
+        ? messageActionSlots.filter(
+            (slot) =>
+              slot.pluginId !== CORE_PLUGIN_ID ||
+              slot.id !== "addSelectionToChat",
+          )
+        : messageActionSlots,
       data: messageActionData,
       target: activeSelection.target,
       selection: {
         text: activeSelection.selection.text,
-        markdown: activeSelection.markdown,
+        markdown: activeSelection.selection.markdown,
       },
       composerHost,
       actionContext: messageActionContext,
     });
   }, [
     activeSelection,
+    canAskSelectionQuestion,
     composerHost,
     messageActionContext,
     messageActionData,
@@ -2607,7 +2617,7 @@ function ThreadTimelineRowsForTimelineView(props: ThreadTimelineRowsProps) {
         target: activeSelection.target,
         selection: {
           text: activeSelection.selection.text,
-          markdown: activeSelection.markdown,
+          markdown: activeSelection.selection.markdown,
           internal_DO_NOT_USE_selectionQuestion: question,
         },
         composerHost,

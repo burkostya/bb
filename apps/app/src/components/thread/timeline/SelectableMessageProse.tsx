@@ -21,6 +21,8 @@ export interface MessageProseSelection {
   anchorSide?: SelectionAnchorSide;
   sourceSeqEnd?: number;
   mouseSelection?: boolean;
+  range?: Range;
+  markdown?: string;
 }
 
 interface SelectableMessageProseProps {
@@ -552,11 +554,10 @@ function handleSharedPointerCancel(): void {
   scheduleSharedReport();
 }
 
-export function readSelectedMessageMarkdown(): string | null {
-  const selection = window.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount !== 1)
-    return null;
-  const range = selection.getRangeAt(0);
+export function messageProseSelectionClipboard(
+  range: Range,
+  format: "text" | "markdown",
+): { text: string; html: string } | null {
   const instance =
     findInstanceContaining(range.startContainer) ??
     findInstanceContaining(range.endContainer);
@@ -566,9 +567,17 @@ export function readSelectedMessageMarkdown(): string | null {
     node.contains(range.startContainer) && node.contains(range.endContainer)
       ? range
       : clippedRangeForWhitespaceBoundarySpill(node, range);
-  return clipped === null
-    ? null
-    : selectionClipboard(clipped, node, "markdown").text;
+  return clipped === null ? null : selectionClipboard(clipped, node, format);
+}
+
+export function readSelectedMessageMarkdown(): string | null {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1)
+    return null;
+  return (
+    messageProseSelectionClipboard(selection.getRangeAt(0), "markdown")?.text ??
+    null
+  );
 }
 
 function handleSharedCopy(event: ClipboardEvent): void {

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -29,6 +30,7 @@ import type {
 } from "@get-bb/plugin-sdk";
 import {
   firstClientRect,
+  messageProseSelectionClipboard,
   readSelectedMessageMarkdown,
   type MessageProseSelection,
 } from "./SelectableMessageProse.js";
@@ -121,6 +123,7 @@ function createSelectionAnchor(
       : clampWithin(pointTop, bounds.top + inset, bounds.bottom - inset);
   const range =
     retainedRange ??
+    selection.range ??
     (typeof window === "undefined" ? null : liveSelectionRange());
   const start = range?.startContainer ?? null;
   const contextElement =
@@ -245,15 +248,28 @@ export function TimelineSelectionMenu({
   const questionSource = useMemo(() => {
     if (!canAskQuestion || selection === null) return null;
     return {
-      quote: readSelectedMessageMarkdown() ?? selection.text,
-      range: liveSelectionRange()?.cloneRange(),
+      quote:
+        selection.markdown ?? readSelectedMessageMarkdown() ?? selection.text,
+      range: selection.range ?? liveSelectionRange()?.cloneRange(),
     };
   }, [canAskQuestion, selection]);
+  const focusQuestion = useCallback(() => {
+    if (!canAskQuestion || !selection?.mouseSelection) return;
+    const input = content.current?.querySelector("textarea");
+    if (input && input !== document.activeElement) {
+      input.focus({ preventScroll: true });
+    }
+  }, [canAskQuestion, selection]);
+  useLayoutEffect(() => {
+    focusQuestion();
+  }, [focusQuestion]);
   const sideChatAction = actions.find(
     (action) =>
       action.pluginId === "side-chat" &&
       action.key.startsWith("side-chat/reply-in-side-chat/"),
   );
+  const canReplyInSideChat =
+    sideChatAction !== undefined && onReplyInSideChat !== undefined;
   const selectionMenuSlots = usePluginSlotKind("selectionMenus");
   const pluginMenu = useMemo(() => {
     let winner: PluginSelectionMenuSlot | null = null;
@@ -351,7 +367,8 @@ export function TimelineSelectionMenu({
 
   if (!selection) return null;
 
-  const quote = readSelectedMessageMarkdown() ?? selection.text;
+  const quote =
+    selection.markdown ?? readSelectedMessageMarkdown() ?? selection.text;
   const buttons: SelectionMenuButton[] = [
     ...(onAddToChat && !canAskQuestion
       ? [
@@ -374,8 +391,7 @@ export function TimelineSelectionMenu({
     ...actions
       .filter(
         (action) =>
-          !canAskQuestion ||
-          (sideChatAction !== undefined && action !== sideChatAction),
+          !canAskQuestion || !canReplyInSideChat || action !== sideChatAction,
       )
       .map(messageActionButton),
   ];
@@ -418,9 +434,7 @@ export function TimelineSelectionMenu({
           },
         }
       : {}),
-    ...(questionSource !== null &&
-    sideChatAction !== undefined &&
-    onReplyInSideChat !== undefined
+    ...(questionSource !== null && canReplyInSideChat
       ? {
           replyInSideChat: async (question: string) => {
             await onReplyInSideChat(question);
@@ -474,9 +488,7 @@ export function TimelineSelectionMenu({
           onAddToDraft={(question) =>
             onDraftQuestion(questionSource.quote, question)
           }
-          onReplyInSideChat={
-            sideChatAction !== undefined ? onReplyInSideChat : undefined
-          }
+          onReplyInSideChat={canReplyInSideChat ? onReplyInSideChat : undefined}
           onFinish={finishQuestion}
         />
       ) : null}
@@ -519,18 +531,31 @@ export function TimelineSelectionMenu({
           collisionBoundary={collisionBoundary}
           className={`${SELECTION_MENU_CONTENT_CLASS}${pluginMenu !== null ? " flex-col items-stretch" : canAskQuestion ? " flex-col items-stretch p-1" : ""}`}
           onFocusCapture={canAskQuestion ? onQuestionFocus : undefined}
+          onCopy={(event) => {
+            const { target } = event;
+            const range = questionSource?.range;
+            if (
+              event.defaultPrevented ||
+              !(target instanceof HTMLTextAreaElement) ||
+              target.selectionStart !== target.selectionEnd ||
+              !range ||
+              range.collapsed ||
+              liveSelectionRange() !== null
+            )
+              return;
+            const payload = messageProseSelectionClipboard(range, "text");
+            if (payload?.text) {
+              event.clipboardData.setData("text/plain", payload.text);
+              event.clipboardData.setData("text/html", payload.html);
+              event.preventDefault();
+            }
+          }}
           onPointerEnter={() => virtualAnchor.hold()}
           onPointerLeave={() => virtualAnchor.release()}
           onEscapeKeyDown={() => onDismiss()}
           onOpenAutoFocus={(event) => {
             event.preventDefault();
-            if (canAskQuestion && selection.mouseSelection) {
-              const saved = liveSelectionRange()?.cloneRange() ?? null;
-              content.current
-                ?.querySelector("textarea")
-                ?.focus({ preventScroll: true });
-              if (saved !== null) window.getSelection()?.addRange(saved);
-            }
+            focusQuestion();
           }}
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
