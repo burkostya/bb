@@ -4,7 +4,10 @@ import { z } from "zod";
 export const APP_SHELL_ACCESS_ELEMENT_ID = "bb-access";
 
 export const appShellAccessStateSchema = z
-  .object({ authenticated: z.boolean() })
+  .object({
+    authenticated: z.boolean(),
+    openAccess: z.literal(true).optional(),
+  })
   .strict();
 export type AppShellAccessState = z.infer<typeof appShellAccessStateSchema>;
 

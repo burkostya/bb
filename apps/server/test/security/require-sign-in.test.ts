@@ -118,8 +118,8 @@ describe("sign-in optional (the default)", () => {
       problem: null,
       requireSignIn: false,
     });
-    const shell = await (await send(target, "/")).text();
-    expect(shell).toContain('{"authenticated":true}');
+    const shell = await (await send(target, "/pair")).text();
+    expect(shell).toContain('{"authenticated":true,"openAccess":true}');
   });
 
   it("ignores a stale or foreign sign-in instead of showing the sign-in screen", async () => {

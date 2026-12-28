@@ -401,7 +401,8 @@ directory. Without a credential the API then answers 401 `unauthenticated`.
 - `bb access pair [--url <origin>] [--open] [--json]` mints a one-time,
   10-minute code (`XXXXX-XXXXX`); Settings → Devices shows the same code as a
   QR code. `--url` prints `<origin>/pair#code=<code>`; `--open` opens that link
-  (default origin `BB_SERVER_URL`) in this computer's browser, which signs it in.
+  (default origin `BB_SERVER_URL`) in this computer's browser, which signs it in
+  even when sign-in isn't required. You can also enter the code at `/pair`.
 - `bb access login --code <code> [--label <name>]` signs this CLI in to a
   remote `BB_SERVER_URL` with a P-256 key it creates. The key and a one-hour
   access token are stored per origin in `<data dir>/server-credentials.json`

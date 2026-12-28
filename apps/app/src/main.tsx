@@ -45,8 +45,9 @@ evictPluginShellOnAccessLoss(appQueryClient);
 const shellAccess = readAccessStateFromAppShell(document);
 if (window.location.pathname === PAIR_ROUTE_PATH) {
   if (
-    shellAccess === "unknown" &&
-    pairingCodeFromHash(window.location.hash) !== null
+    shellAccess === "open" ||
+    (shellAccess === "unknown" &&
+      pairingCodeFromHash(window.location.hash) !== null)
   ) {
     showPairingScreen();
   } else if (shellAccess !== "signed-out") {

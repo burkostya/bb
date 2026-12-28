@@ -467,6 +467,7 @@ describe("opt-in plugin request scopes", () => {
     expect((await open(tunnel)).status).toBe(200);
     lookupReview.mockClear();
     const deniedHeaders: HeadersInit[] = [
+      { origin: server.baseUrl },
       { origin: server.baseUrl, "x-bb-gate-auth": "session" },
       { authorization: server.localAuthorization },
       { cookie, "x-bb-cli": "1" },

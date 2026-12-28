@@ -1172,10 +1172,16 @@ export function createApp(
 
   if (options?.staticDir) {
     registerStaticAppRoutes(app, options.staticDir, (context) => {
-      const authenticated = isAuthenticatedAccess(getRequestAccess(context));
-      const accessState = renderJsonScriptElement(APP_SHELL_ACCESS_ELEMENT_ID, {
-        authenticated,
-      } satisfies AppShellAccessState);
+      const access = getRequestAccess(context);
+      const authenticated = isAuthenticatedAccess(access);
+      const shellAccess: AppShellAccessState =
+        access.kind === "owner" && access.via === "open"
+          ? { authenticated: true, openAccess: true }
+          : { authenticated };
+      const accessState = renderJsonScriptElement(
+        APP_SHELL_ACCESS_ELEMENT_ID,
+        shellAccess,
+      );
       return authenticated
         ? `${accessState}${renderJsonScriptElement(
             APP_SHELL_PLUGIN_LIST_ELEMENT_ID,

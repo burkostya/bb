@@ -145,6 +145,7 @@ export interface IntegrationHarness {
 }
 
 interface CreateHarnessOptions {
+  accessClock?: () => number;
   experiments?: ExperimentUpdates;
   proxyDaemonConnection?: boolean;
   serverPort?: number;
@@ -351,6 +352,7 @@ async function startIntegrationServer(
       db,
       localToken: await readOrCreateLocalAccessToken(serverDataDir),
       signingKey: await readOrCreateAccessSigningKey(serverDataDir),
+      now: options.accessClock,
     }),
     appUpdate,
     cliCommand: createCliCommandService({

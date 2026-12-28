@@ -46,7 +46,7 @@ export function getAccessState(): AccessState {
   return state;
 }
 
-export type AppShellAccess = "signed-in" | "signed-out" | "unknown";
+export type AppShellAccess = "signed-in" | "signed-out" | "open" | "unknown";
 
 export function readAccessStateFromAppShell(doc: Document): AppShellAccess {
   const element = doc.getElementById(APP_SHELL_ACCESS_ELEMENT_ID);
@@ -62,7 +62,8 @@ export function readAccessStateFromAppShell(doc: Document): AppShellAccess {
     return "unknown";
   }
   if (!parsed.success) return "unknown";
-  if (parsed.data.authenticated) return "signed-in";
+  if (parsed.data.authenticated)
+    return parsed.data.openAccess ? "open" : "signed-in";
   setAccessState({
     signedIn: false,
     reason: ACCESS_UNAUTHENTICATED_ERROR_CODE,
